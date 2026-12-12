@@ -1,0 +1,30 @@
+﻿key;title;width;height;path
+account-1040;Кабинет после входа · 1040 px;1040;610;screenshots/account-1040.png
+account-1280;Кабинет после входа · 1280 px;1280;800;screenshots/account-1280.png
+account-690-bottom;Кабинет 690: прокрутка к подробностям;690;430;screenshots/account-690-bottom.png
+account-690;Кабинет после входа · 690 px;690;430;screenshots/account-690.png
+account-composition;Кабинет: анализ состава;1040;610;screenshots/account-composition.png
+account-csv;Кабинет: импортированный CSV;1040;610;screenshots/account-csv.png
+account-empty;Пустая история аккаунта;1040;610;screenshots/account-empty.png
+account-guest-1040;Кабинет без входа · 1040 px;1040;610;screenshots/account-guest-1040.png
+account-guest-1280;Кабинет без входа · 1280 px;1280;800;screenshots/account-guest-1280.png
+account-guest-690;Кабинет без входа · 690 px;690;430;screenshots/account-guest-690.png
+account-menu;Меню выхода;208;42;screenshots/account-menu.png
+account-search-empty;Поиск без совпадений;1040;610;screenshots/account-search-empty.png
+characteristics-1040;Характеристики · 1040 px;1040;610;screenshots/characteristics-1040.png
+characteristics-1280;Характеристики · 1280 px;1280;800;screenshots/characteristics-1280.png
+characteristics-690;Характеристики · 690 px;690;430;screenshots/characteristics-690.png
+delete-confirm;Подтверждение удаления;420;232;screenshots/delete-confirm.png
+forecast-1040;Прогноз · 1040 px;1040;610;screenshots/forecast-1040.png
+forecast-1280;Прогноз · 1280 px;1280;800;screenshots/forecast-1280.png
+forecast-690;Прогноз · 690 px;690;430;screenshots/forecast-690.png
+forecast-hover;Прогноз: наведение;1040;610;screenshots/forecast-hover.png
+history-context;Контекстное меню записи;178;42;screenshots/history-context.png
+login;Окно входа;380;368;screenshots/login.png
+prices-1040;Цены · 1040 px;1040;610;screenshots/prices-1040.png
+prices-1280;Цены · 1280 px;1280;800;screenshots/prices-1280.png
+prices-690;Цены · 690 px;690;430;screenshots/prices-690.png
+register;Регистрация;380;394;screenshots/register.png
+usage-1040;Расход · 1040 px;1040;610;screenshots/usage-1040.png
+usage-1280;Расход · 1280 px;1280;800;screenshots/usage-1280.png
+usage-690;Расход · 690 px;690;430;screenshots/usage-690.png
