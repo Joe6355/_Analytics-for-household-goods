@@ -12,6 +12,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
+from dialogs import file_error_text
+
 
 HEADERS = ["Дата", "Товар", "Действие"]
 EXPORT_HEADERS = HEADERS + ["Подробности"]
@@ -63,7 +65,7 @@ class PersonalAccountCSV:
 
         except (OSError, UnicodeError, csv.Error, ValueError) as error:
             QMessageBox.warning(
-                self.window, "Ошибка загрузки CSV", str(error)
+                self.window, "Ошибка загрузки CSV", file_error_text(error)
             )
             return
 
@@ -107,7 +109,7 @@ class PersonalAccountCSV:
 
         except (OSError, UnicodeError, csv.Error) as error:
             QMessageBox.warning(
-                self.window, "Ошибка сохранения CSV", str(error)
+                self.window, "Ошибка сохранения CSV", file_error_text(error)
             )
             return
 

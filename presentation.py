@@ -487,6 +487,33 @@ class Presentation(QObject):
         point = w.comparisonList.visualRect(index).center() if pos is None else pos
         menu.exec(w.comparisonList.viewport().mapToGlobal(point))
 
+    def deletion_dialog(self, target, *, title=None, question=None):
+        """Общий диалог удаления. Текст по умолчанию относится к истории."""
+        dialog = QDialog(self.window)
+        uic.loadUi(str(ROOT / 'ui/delete-history.ui'), dialog)
+        dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        dialog.setModal(True)
+        dialog.scrim = ModalScrim(self.window, dialog)
+        if title:
+            dialog.setWindowTitle(title)
+            dialog.deleteTitle.setText(title)
+        if question:
+            dialog.deleteMessage.setText(question)
+        dialog.deleteTarget.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.deleteTarget.setText(target)
+        dialog.cancelDeleteButton.setDefault(True)
+        dialog.cancelDeleteButton.setFocus()
+        dialog.cancelDeleteButton.clicked.connect(dialog.reject)
+        dialog.confirmDeleteButton.clicked.connect(dialog.accept)
+        dialog.adjustSize()
+        dialog.move(self.window.mapToGlobal(self.window.rect().center()) - dialog.rect().center())
+        dialog.finished.connect(dialog.deleteLater)
+        return dialog
+
+    def confirm_removal(self, title, question, target):
+        dialog = self.deletion_dialog(target, title=title, question=question)
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
     def show_record(self, record):
         w = self.window
         layout = w.historyValuesLayout
@@ -538,8 +565,7 @@ class Presentation(QObject):
             layout = getattr(w, name + 'PageLayout', None)
             if layout:
                 layout.setContentsMargins(*([16] * 4 if small else [20, 16, 20, 16] if name == 'prices' else [24] * 4))
-        for layout in [w.priceToolbar, w.priceResultColumns]:
-            layout.setDirection(QBoxLayout.Direction.TopToBottom if width < 1000 else QBoxLayout.Direction.LeftToRight)
+        w.priceResultColumns.setDirection(QBoxLayout.Direction.TopToBottom if width < 1000 else QBoxLayout.Direction.LeftToRight)
         if small:
             w.usageResults.setMinimumHeight(300)
             w.historyArea.setMinimumHeight(340)

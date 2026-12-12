@@ -6,14 +6,13 @@ from functools import partial
 from html import escape
 
 from PyQt6.QtCore import QCoreApplication, QDateTime, QEvent, QObject, QRunnable, QSignalBlocker, QThreadPool, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtWidgets import QApplication, QDialog, QHeaderView, QLabel, QMenu, QTableWidgetItem, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QMenu, QTableWidgetItem, QVBoxLayout
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6 import uic
 
 from account_storage import RequestError
 from account_files import FileAccountStorage
-from presentation import AuthDialog, ModalScrim
-from theme import ROOT, mark_error
+from presentation import AuthDialog
+from theme import mark_error
 
 
 LOGGER = logging.getLogger(__name__)
@@ -402,22 +401,9 @@ class AccountController(QObject):
     def confirm_delete(self, record):
         if not self.token or self.csv_rows is not None or record.entry_id is None or self.deleting:
             return
-        dialog = QDialog(self.window)
-        uic.loadUi(str(ROOT / 'ui/delete-history.ui'), dialog)
-        dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        dialog.setModal(True)
-        dialog.scrim = ModalScrim(self.window, dialog)
-        dialog.deleteTarget.setTextFormat(Qt.TextFormat.PlainText)
-        dialog.deleteTarget.setText(f'{record.product} · {record.action}\n{record.date}')
-        dialog.cancelDeleteButton.setDefault(True)
-        dialog.cancelDeleteButton.setFocus()
-        dialog.cancelDeleteButton.clicked.connect(dialog.reject)
-        dialog.confirmDeleteButton.clicked.connect(dialog.accept)
+        dialog = self.window.presentation.deletion_dialog(f'{record.product} · {record.action}\n{record.date}')
         token = self.token
         dialog.accepted.connect(lambda: self.delete_record(record.entry_id, token))
-        dialog.finished.connect(dialog.deleteLater)
-        dialog.adjustSize()
-        dialog.move(self.window.mapToGlobal(self.window.rect().center()) - dialog.rect().center())
         dialog.open()
 
     def delete_record(self, entry_id, token):

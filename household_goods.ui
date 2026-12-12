@@ -587,7 +587,7 @@
                 <number>0</number>
                </property>
                <property name="spacing">
-                <number>8</number>
+                <number>16</number>
                </property>
                <item>
                 <widget class="QLabel" name="offersHeading">
@@ -598,19 +598,6 @@
                   <string>sectionTitle</string>
                  </property>
                 </widget>
-               </item>
-               <item>
-                <spacer name="spacer7">
-                 <property name="orientation">
-                  <enum>Qt::Horizontal</enum>
-                 </property>
-                 <property name="sizeHint">
-                  <size>
-                   <width>0</width>
-                   <height>0</height>
-                  </size>
-                 </property>
-                </spacer>
                </item>
                <item>
                 <widget class="QWidget" name="offerActions">
@@ -665,55 +652,30 @@
                     </property>
                    </widget>
                   </item>
-                  <item>
-                   <widget class="QPushButton" name="refreshOfferButton">
-                    <property name="enabled">
-                     <bool>false</bool>
-                    </property>
-                    <property name="toolTip">
-                     <string>Загрузить новую цену по ссылке выбранной карточки</string>
-                    </property>
-                    <property name="text">
-                     <string>Обновить цену</string>
-                    </property>
-                    <property name="minimumSize">
-                     <size>
-                      <width>0</width>
-                      <height>32</height>
-                     </size>
-                    </property>
-                    <property name="role" stdset="0">
-                     <string>toolbar</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QPushButton" name="removeOfferButton">
-                    <property name="enabled">
-                     <bool>false</bool>
-                    </property>
-                    <property name="text">
-                     <string>Удалить</string>
-                    </property>
-                    <property name="minimumSize">
-                     <size>
-                      <width>0</width>
-                      <height>32</height>
-                     </size>
-                    </property>
-                    <property name="role" stdset="0">
-                     <string>toolbar</string>
-                    </property>
-                   </widget>
-                  </item>
                  </layout>
                 </widget>
+               </item>
+               <item>
+                <spacer name="offerToolbarSpace">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeHint">
+                  <size>
+                   <width>0</width>
+                   <height>0</height>
+                  </size>
+                 </property>
+                </spacer>
                </item>
               </layout>
              </widget>
             </item>
             <item>
              <widget class="QTableWidget" name="offersTable">
+              <property name="contextMenuPolicy">
+               <enum>Qt::CustomContextMenu</enum>
+              </property>
               <property name="accessibleName">
                <string>Сравнение предложений</string>
               </property>

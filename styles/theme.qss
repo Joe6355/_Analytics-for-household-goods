@@ -96,7 +96,15 @@ QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QToolTip { color: @ink; background: @field; border: 1px solid @line; padding: 6px; }
 QDialog { border: 1px solid @line; border-radius: 4px; }
-QDialog#AuthDialog, QDialog#DeleteHistoryDialog { background: @field; }
+QDialog#AuthDialog, QDialog#DeleteHistoryDialog, QMessageBox, QInputDialog { background: @field; }
+QDialogButtonBox QPushButton, QDialog#DeleteHistoryDialog QPushButton { min-width: 64px; }
+QInputDialog QLineEdit { min-width: 284px; }
+QFileDialog QToolButton { padding: 0; min-width: 30px; }
+QFileDialog QToolButton:checked { background: @selected; border-color: @focus; }
+QFileDialog QListView, QFileDialog QTreeView {
+    background: @field; border: 1px solid @line; border-radius: 4px;
+    selection-background-color: @selected; selection-color: @ink;
+}
 QStatusBar { background: @chrome; color: @muted; border-top: 1px solid @line; font-size: 11px; }
 QLineEdit#passwordInput QToolButton, QLineEdit#passwordConfirmInput QToolButton {
     min-height: 0; padding: 0; border: none; background: transparent;

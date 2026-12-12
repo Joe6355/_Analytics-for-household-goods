@@ -193,9 +193,14 @@ class RedesignInteractionTests(unittest.TestCase):
         self.assertFalse(self.window.accountButton.isEnabled())
 
     def test_context_menu_targets_hit_row_and_ignores_blank_space_under_filter(self):
+        # Открываем вкладку до установки тестового сеанса, чтобы фоновое чтение
+        # не заменило подготовленные строки ответом о недействительном токене.
+        w = self.window
+        w.sectionList.setCurrentRow(4)
         self.account.token='test-token'
+        self.account.show_session()
         self.account.show_history([{'id':i,'product':title,'action':'Прогноз','details':'совпадение' if i!=2 else 'нет'} for i,title in [(1,'Первый'),(2,'Скрытый'),(3,'Третий')]])
-        w=self.window;w.sectionList.setCurrentRow(4);w.historySearchInput.setText('совпадение');w.historyTable.selectRow(0);self.app.processEvents()
+        w.historySearchInput.setText('совпадение');w.historyTable.selectRow(0);self.app.processEvents()
         index=w.historyTable.model().index(2,1);pos=w.historyTable.visualRect(index).center()
         with patch('account_client.QMenu.exec',new=lambda menu,_pos:menu.actions()[0].trigger()),patch.object(self.account,'confirm_delete') as confirm:
             self.account.show_history_menu(pos)
@@ -215,6 +220,7 @@ class RedesignInteractionTests(unittest.TestCase):
         self.account.confirm_delete(victim)
         dialog=next(d for d in self.window.findChildren(QDialog) if d.isVisible() and d.windowTitle()=='Удаление записи')
         self.assertTrue(dialog.cancelDeleteButton.isDefault())
+        self.assertEqual((dialog.confirmDeleteButton.text(), dialog.cancelDeleteButton.text()), ('Да', 'Отмена'))
         dialog.cancelDeleteButton.click()
         self.assertEqual(len(storage.request('/history',token=token)[1]['entries']),2)
         self.account.confirm_delete(victim)

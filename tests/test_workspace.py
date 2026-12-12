@@ -8,8 +8,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt6.QtCore import QPoint, QTimer, Qt
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtWidgets import QApplication
 
 from main import HouseholdGoodsWindow
 from product_rating import CustomerRating
@@ -37,6 +38,20 @@ class WorkspaceTests(unittest.TestCase):
     def new_comparison(self, window, name):
         with patch("prices_screen.QInputDialog.getText", return_value=(name, True)):
             window.newComparisonButton.click()
+
+    def offer_menu(self, window, row, command=None):
+        table = window.offersTable
+        actions = {}
+
+        def choose(menu, _pos):
+            items = {action.text(): action for action in menu.actions()}
+            actions.update({name: action.isEnabled() for name, action in items.items()})
+            return items[command] if actions.get(command) else None
+
+        with patch("prices_screen.QMenu.exec", new=choose):
+            table.customContextMenuRequested.emit(table.visualItemRect(table.item(row, 1)).center())
+        self.assertEqual(list(actions), ["Обновить цену", "Удалить предложение"])
+        return actions
 
     def test_separate_comparisons_and_draft_survive_reopening(self):
         with TemporaryDirectory() as directory:
@@ -81,14 +96,13 @@ class WorkspaceTests(unittest.TestCase):
         self.addCleanup(window.close)
         window.apply_loaded_product("Маркет", ProductPage(Decimal(260), CARD_URL, "Гель", (Decimal(500), "мл")))
         window.apply_loaded_product("Супермаркет", ProductPage(Decimal(230), "", "Гель", (Decimal(500), "мл")))
-        window.offersTable.selectRow(0)
-        self.assertFalse(window.refreshOfferButton.isEnabled())
-        window.offersTable.selectRow(1)
+        self.assertFalse(self.offer_menu(window, 0)["Обновить цену"])
         with patch.object(window.price_loader, "load") as load:
-            window.refreshOfferButton.click()
+            self.offer_menu(window, 1, "Обновить цену")
             load.assert_called_once_with(CARD_URL)
         window.price_loader.started.emit()
         self.assertFalse(window.comparisonSelector.isEnabled())
+        self.assertFalse(any(self.offer_menu(window, 0).values()))
         window.price_loader.loaded.emit(
             "Маркет", ProductPage(Decimal(199), CARD_URL, "Гель", (Decimal(500), "мл"), "Цена с Яндекс Пэй"),
         )
@@ -96,13 +110,56 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.offersTable.item(0, 3).text(), "199,00")
         self.assertIn("Цена с Яндекс Пэй", window.offersTable.item(0, 5).text())
         self.assertEqual(window.selected_offer_index(), 0)
+        self.assertEqual(window.bestPriceValue.text(), "39,80 ₽ / 100 мл")
+        self.assertEqual(window.differenceValue.text(), "0,00 ₽")
 
         with patch.object(window.price_loader, "load"), patch("main.QMessageBox.warning") as warning:
-            window.refreshOfferButton.click()
+            self.offer_menu(window, 0, "Обновить цену")
             window.price_loader.loaded.emit("Маркет", ProductPage(Decimal(80), CARD_URL, "Гель", (Decimal(250), "мл")))
             warning.assert_called_once()
         self.assertEqual(window.offers[0].price, Decimal(199))
-        self.assertTrue(window.refreshOfferButton.isEnabled())
+        self.assertTrue(self.offer_menu(window, 0)["Обновить цену"])
+
+    def test_offer_menu_after_sort_cancel_delete_and_reopen(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "workspace.json"
+            with open_window(path) as window:
+                window.show()
+                table = window.offersTable
+                for store, price in (("А", 100), ("Б", 150), ("В", 200)):
+                    window.apply_loaded_product(store, ProductPage(Decimal(price), "", "Гель", (Decimal(500), "мл")))
+                window.sort_offers(4)
+                self.app.processEvents()
+                table.selectRow(0)
+                self.assertEqual(table.item(2, 1).text(), "А")
+                with patch("prices_screen.QMenu.exec") as popup:
+                    empty = QPoint(5, table.viewport().height() - 2)
+                    self.assertFalse(table.indexAt(empty).isValid())
+                    table.customContextMenuRequested.emit(empty)
+                    popup.assert_not_called()
+
+                targets = []
+
+                def answer(confirm):
+                    dialog = self.app.activeModalWidget()
+                    targets.append(dialog.deleteTarget.text())
+                    (dialog.confirmDeleteButton if confirm else dialog.cancelDeleteButton).click()
+
+                QTimer.singleShot(0, lambda: answer(False))
+                self.offer_menu(window, 2, "Удалить предложение")
+                self.assertEqual(table.selectionModel().selectedRows()[0].row(), 2)
+                self.assertEqual(len(window.offers), 3)
+                self.assertEqual(window.bestPriceValue.text(), "20,00 ₽ / 100 мл")
+                table.selectRow(0)
+                QTimer.singleShot(0, lambda: answer(True))
+                self.offer_menu(window, 2, "Удалить предложение")
+                self.assertEqual(targets, ["Гель · А\n500 мл · 100,00 ₽"] * 2)
+                self.assertEqual(window.bestPriceValue.text(), "30,00 ₽ / 100 мл")
+                self.assertEqual(window.bestStoreValue.text(), "Б")
+                self.assertEqual(window.differenceValue.text(), "—")
+                self.assertEqual(table.rowCount(), 2)
+            with open_window(path) as restored:
+                self.assertEqual([offer.store for offer in restored.offers], ["Б", "В"])
 
     def test_autosave_records_edits_before_the_window_is_closed(self):
         with TemporaryDirectory() as directory:
@@ -134,7 +191,7 @@ class WorkspaceTests(unittest.TestCase):
         window.useOfferButton.click()
 
         with patch.object(window.price_loader, "load"):
-            window.refreshOfferButton.click()
+            self.offer_menu(window, 0, "Обновить цену")
             window.price_loader.loaded.emit(
                 "Ozon", ProductPage(Decimal(240), CARD_URL, "Гель", package, composition="Вода; экстракт алоэ"),
             )
@@ -142,7 +199,7 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(window.compositionTable.rowCount(), 2)
 
             window.compositionInput.setPlainText("Состав с этикетки")
-            window.refreshOfferButton.click()
+            self.offer_menu(window, 0, "Обновить цену")
             window.price_loader.loaded.emit(
                 "Ozon", ProductPage(Decimal(241), CARD_URL, "Гель", package, composition="Вода; отдушка"),
             )
@@ -169,11 +226,11 @@ class WorkspaceTests(unittest.TestCase):
             rename.trigger()
         self.assertEqual(window.comparisonSelector.currentText(), "Fairy Лимон")
 
-        with patch("main.QMessageBox.question", return_value=QMessageBox.StandardButton.Cancel):
-            window.delete_comparison_action.trigger()
+        QTimer.singleShot(0, lambda: QTest.keyClick(self.app.activeModalWidget(), Qt.Key.Key_Return))
+        window.delete_comparison_action.trigger()
         self.assertEqual(window.comparisonSelector.count(), 3)
-        with patch("main.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
-            window.delete_comparison_action.trigger()
+        QTimer.singleShot(0, lambda: self.app.activeModalWidget().confirmDeleteButton.click())
+        window.delete_comparison_action.trigger()
         self.assertEqual(window.comparisonSelector.count(), 2)
         self.assertEqual(window.comparisonSelector.currentText(), "Губки")
         self.assertEqual((window.offerUnit.currentText(), window.offers[0].store), ("шт.", "Второй магазин"))
@@ -260,7 +317,7 @@ class WorkspaceTests(unittest.TestCase):
                 window.offersTable.selectRow(0)
                 refreshed = CustomerRating(Decimal("4.8"), rating_count=100, star_counts=(1, 3, 4, 12, 80))
                 with patch.object(window.price_loader, "load"):
-                    window.refreshOfferButton.click()
+                    self.offer_menu(window, 0, "Обновить цену")
                     window.price_loader.loaded.emit("Магазин", ProductPage(Decimal(205), CARD_URL, "Гель", package,
                                                                           rating=refreshed))
                 self.assertEqual(window.customerRatingCount.text(), "Оценок — 100")

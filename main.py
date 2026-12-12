@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import QApplication, QBoxLayout, QLabel, QMainWindow, QMess
 from account_client import AccountController
 from calculations import format_number
 from characteristics_screen import CharacteristicsScreen
+from dialogs import file_error_text
 from forecast_screen import ForecastScreen
 from lr5_Dsv_2_personal_account import PersonalAccountCSV
 from prices_screen import PricesScreen
@@ -278,7 +279,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
         try:
             self.save_workspace()
         except OSError as error:
-            self.statusBar().showMessage(f"Не удалось сохранить сравнения и замеры. {error}", 9000)
+            self.statusBar().showMessage(f"Не удалось сохранить сравнения и замеры. {file_error_text(error)}", 9000)
 
     def closeEvent(self, event):
         if self.workspace_save_timer is not None:
@@ -288,7 +289,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
             except OSError as error:
                 reply = QMessageBox.question(
                     self, "Сохранение данных",
-                    f"Не удалось сохранить сравнения и замеры. {error}\nЗакрыть приложение без сохранения?",
+                    f"Не удалось сохранить сравнения и замеры. {file_error_text(error)}\nЗакрыть приложение без сохранения?",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                     QMessageBox.StandardButton.Cancel,
                 )

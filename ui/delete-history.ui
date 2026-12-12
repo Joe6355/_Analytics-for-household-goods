@@ -120,7 +120,7 @@
       <item>
        <widget class="QPushButton" name="confirmDeleteButton">
         <property name="text">
-         <string>Удалить</string>
+         <string>Да</string>
         </property>
         <property name="role" stdset="0">
          <string>danger</string>

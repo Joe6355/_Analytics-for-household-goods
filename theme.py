@@ -2,6 +2,7 @@
 from pathlib import Path
 from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtWidgets import QApplication
+from dialogs import RussianDialogs
 
 ROOT = Path(__file__).resolve().parent
 COLORS = {
@@ -17,6 +18,7 @@ COLORS = {
 def apply_theme(window):
     app = QApplication.instance()
     if not app.property('householdThemeLoaded'):
+        app.russianDialogs = RussianDialogs(app)
         QFontDatabase.addApplicationFont(str(ROOT / 'assets/fonts/GolosText.ttf'))
         app.setProperty('householdThemeLoaded', True)
     font = QFont('Golos Text')

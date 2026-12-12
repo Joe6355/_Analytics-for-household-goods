@@ -13,6 +13,7 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QFileDialog, QHeaderView, QInputDialog, QMenu, QMessageBox, QTableWidgetItem
 
 from calculations import format_number, read_number, read_package
+from dialogs import file_error_text
 from price_loader import PriceLoader
 from product_rating import decode_customer_rating
 from workspace_state import DEFAULT_COMPARISON_NAME, Comparison, Offer
@@ -56,11 +57,13 @@ class PricesScreen:
             (self.loadPriceButton, self.load_price), (self.loadPriceFileButton, self.load_price_file),
             (self.newComparisonButton, self.create_comparison), (self.addOfferButton, self.add_offer),
             (self.loadCsvButton, self.load_offers_csv), (self.saveCsvButton, self.save_offers_csv),
-            (self.useOfferButton, self.use_selected_offer), (self.refreshOfferButton, self.refresh_selected_offer),
-            (self.removeOfferButton, self.remove_offer),
+            (self.useOfferButton, self.use_selected_offer),
         ):
             self.connect_screen_action(button.clicked, "Цены", action)
         self.offersTable.itemSelectionChanged.connect(self.update_offer_buttons)
+        self.offersTable.customContextMenuRequested.connect(
+            lambda pos: self.run_screen_action("Цены", self.show_offer_menu, pos)
+        )
         self.offersTable.cellDoubleClicked.connect(lambda row, _column: self.run_screen_action("Цены", self.open_offer_page, row))
         self.offerUnit.currentTextChanged.connect(self.set_comparison_unit)
         header = self.offersTable.horizontalHeader()
@@ -131,12 +134,10 @@ class PricesScreen:
         if self.price_loading or len(comparisons) <= 1:
             return
         if self.offers or self.comparison.usage_samples:
-            answer = QMessageBox.question(
-                self, "Удаление списка", "Удалить выбранный список, его предложения и сохранённые замеры?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
+            if not self.presentation.confirm_removal(
+                "Удаление сравнения", "Удалить это сравнение, все его предложения и сохранённые замеры?",
+                self.comparison.name,
+            ):
                 return
         if self.usage_context is not None and self.usage_context[0] is self.comparison:
             self.usage_context = None
@@ -272,11 +273,31 @@ class PricesScreen:
         self.set_price_loading(False)
         QMessageBox.warning(self, "Загрузка карточки", message)
 
-    def refresh_selected_offer(self):
-        row = self.selected_offer_index()
-        if self.price_loading or row is None:
+    def show_offer_menu(self, pos):
+        table = self.offersTable
+        index = table.indexAt(pos)
+        if not index.isValid():
             return
-        offer = self.offers[row]
+        offer_id = self.offer_id_at(index.row())
+        offer = next((item for item in self.offers if item.offer_id == offer_id), None)
+        if offer is None:
+            return
+        table.selectRow(index.row())
+        menu = QMenu(table)
+        refresh = menu.addAction("Обновить цену")
+        remove = menu.addAction("Удалить предложение")
+        refresh.setEnabled(not self.price_loading and bool(card_address(offer.card_url)))
+        remove.setEnabled(not self.price_loading)
+        choice = menu.exec(table.viewport().mapToGlobal(pos))
+        menu.deleteLater()
+        if choice is refresh:
+            self.refresh_offer(offer)
+        elif choice is remove:
+            self.remove_offer(offer)
+
+    def refresh_offer(self, offer):
+        if self.price_loading or offer not in self.offers:
+            return
         if address := card_address(offer.card_url):
             self.refreshing_offer = offer
             self.price_loader.load(address)
@@ -449,10 +470,10 @@ class PricesScreen:
                         ))
                         unit = row_unit
                     except (ValueError, InvalidOperation) as error:
-                        raise ValueError(f"Строка {reader.line_num}: {error}") from error
+                        raise ValueError(f"Строка {reader.line_num}: {file_error_text(error)}") from error
             offers.sort(key=lambda offer: offer.price_per_unit)
         except (OSError, UnicodeError, ValueError, csv.Error) as error:
-            QMessageBox.warning(self, "Ошибка загрузки CSV", str(error))
+            QMessageBox.warning(self, "Ошибка загрузки CSV", file_error_text(error))
             return
 
         self.comparison.offers = offers
@@ -495,25 +516,31 @@ class PricesScreen:
                     ])
             temporary_path.replace(path)
         except (OSError, UnicodeError, csv.Error) as error:
-            QMessageBox.warning(self, "Ошибка сохранения CSV", str(error))
+            QMessageBox.warning(self, "Ошибка сохранения CSV", file_error_text(error))
             return
         finally:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
         self.statusBar().showMessage("Предложения сохранены в CSV.", 5000)
 
-    def remove_offer(self):
-        row = self.selected_offer_index()
-        if row is not None and not self.price_loading:
-            del self.offers[row]
+    def remove_offer(self, offer):
+        if self.price_loading or offer not in self.offers:
+            return
+        amount = format(offer.amount, "f").replace(".", ",")
+        price = format_number(Fraction(offer.price), 2)
+        target = f"{offer.product or self.comparison.name} · {offer.store}\n{amount} {self.comparison.unit} · {price} ₽"
+        if not self.presentation.confirm_removal(
+            "Удаление предложения", "Удалить это предложение из сравнения?", target,
+        ):
+            return
+        if not self.price_loading and offer in self.offers:
+            self.offers.remove(offer)
             self.update_offers_table()
 
     def update_offer_buttons(self):
         row = self.selected_offer_index()
         offer = self.offers[row] if row is not None else None
         self.useOfferButton.setEnabled(offer is not None)
-        self.removeOfferButton.setEnabled(offer is not None and not self.price_loading)
-        self.refreshOfferButton.setEnabled(offer is not None and not self.price_loading and bool(card_address(offer.card_url)))
         self.update_offer_difference(offer)
 
     def update_offer_difference(self, offer):
