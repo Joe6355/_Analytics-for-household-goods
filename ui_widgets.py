@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget,
     QStyle,
     QStyleOption,
+    QStyleOptionComboBox,
     QTextEdit,
     QWidget,
 )
@@ -45,9 +46,29 @@ class ChevronComboBox(QComboBox):
         self.setMinimumContentsLength(8)
         self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
 
+    wrap_flags = Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignVCenter
+
+    def update_offer_height(self):
+        width = max(1, self.width() - 48)
+        bounds = self.fontMetrics().boundingRect(QRect(0, 0, width, 10000), self.wrap_flags, self.currentText().replace(" ₽", "\u00a0₽"))
+        self.setMinimumHeight(max(32, bounds.height() + 14))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.objectName().endswith('OfferSelector') and event.size().width() != event.oldSize().width():
+            self.update_offer_height()
+
     def paintEvent(self, event):
-        super().paintEvent(event)
-        p = QPainter(self)
+        if self.objectName().endswith('OfferSelector'):
+            opt = QStyleOptionComboBox()
+            self.initStyleOption(opt)
+            p = QPainter(self)
+            self.style().drawComplexControl(QStyle.ComplexControl.CC_ComboBox, opt, p, self)
+            p.setPen(opt.palette.text().color())
+            p.drawText(self.rect().adjusted(11, 0, -37, 0), self.wrap_flags, self.currentText().replace(" ₽", "\u00a0₽"))
+        else:
+            super().paintEvent(event)
+            p = QPainter(self)
         p.fillRect(QRect(self.width() - 27, 2, 25, self.height() - 4), QColor(COLORS['field' if self.isEnabled() else 'disabled']))
         if not self.isEnabled():
             p.setOpacity(0.5)

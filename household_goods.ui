@@ -1160,6 +1160,53 @@
              </widget>
             </item>
             <item>
+             <widget class="QWidget" name="usageOfferSelectorField">
+              <layout class="QVBoxLayout" name="usageOfferSelectorFieldLayout">
+               <property name="leftMargin">
+                <number>0</number>
+               </property>
+               <property name="topMargin">
+                <number>0</number>
+               </property>
+               <property name="rightMargin">
+                <number>0</number>
+               </property>
+               <property name="bottomMargin">
+                <number>0</number>
+               </property>
+               <property name="spacing">
+                <number>6</number>
+               </property>
+               <item>
+                <widget class="QLabel" name="usageOfferLabel">
+                 <property name="buddy">
+                  <cstring>usageOfferSelector</cstring>
+                 </property>
+                 <property name="text">
+                  <string>Предложение из «Цен»</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ChevronComboBox" name="usageOfferSelector">
+                 <property name="sizeAdjustPolicy">
+                  <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
+                 </property>
+                 <property name="minimumContentsLength">
+                  <number>22</number>
+                 </property>
+                 <property name="minimumSize">
+                  <size>
+                   <width>0</width>
+                   <height>32</height>
+                  </size>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </widget>
+            </item>
+            <item>
              <layout class="QHBoxLayout" name="usageColumns" stretch="62,38">
               <property name="spacing">
                <number>24</number>
@@ -1182,53 +1229,6 @@
                  <property name="spacing">
                   <number>12</number>
                  </property>
-                 <item>
-                  <widget class="QWidget" name="usageOfferSelectorField">
-                   <layout class="QVBoxLayout" name="usageOfferSelectorFieldLayout">
-                    <property name="leftMargin">
-                     <number>0</number>
-                    </property>
-                    <property name="topMargin">
-                     <number>0</number>
-                    </property>
-                    <property name="rightMargin">
-                     <number>0</number>
-                    </property>
-                    <property name="bottomMargin">
-                     <number>0</number>
-                    </property>
-                    <property name="spacing">
-                     <number>6</number>
-                    </property>
-                    <item>
-                     <widget class="QLabel" name="usageOfferLabel">
-                      <property name="buddy">
-                       <cstring>usageOfferSelector</cstring>
-                      </property>
-                      <property name="text">
-                       <string>Предложение из «Цен»</string>
-                      </property>
-                     </widget>
-                    </item>
-                    <item>
-                     <widget class="ChevronComboBox" name="usageOfferSelector">
-                      <property name="sizeAdjustPolicy">
-                       <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
-                      </property>
-                      <property name="minimumContentsLength">
-                       <number>22</number>
-                      </property>
-                      <property name="minimumSize">
-                       <size>
-                        <width>0</width>
-                        <height>32</height>
-                       </size>
-                      </property>
-                     </widget>
-                    </item>
-                   </layout>
-                  </widget>
-                 </item>
                  <item>
                   <widget class="QWidget" name="productInputField">
                    <layout class="QVBoxLayout" name="productInputFieldLayout">
@@ -1491,9 +1491,6 @@
     9
     9,5</string>
                    </property>
-                   <property name="placeholderText">
-                    <string>По одному замеру на строку</string>
-                   </property>
                    <property name="minimumSize">
                     <size>
                      <width>0</width>
@@ -1530,19 +1527,6 @@
                     <property name="spacing">
                      <number>8</number>
                     </property>
-                    <item>
-                     <spacer name="spacer6">
-                      <property name="orientation">
-                       <enum>Qt::Horizontal</enum>
-                      </property>
-                      <property name="sizeHint">
-                       <size>
-                        <width>0</width>
-                        <height>0</height>
-                       </size>
-                      </property>
-                     </spacer>
-                    </item>
                     <item>
                      <widget class="QPushButton" name="calculateUsageButton">
                       <property name="text">
@@ -1890,29 +1874,6 @@
                    </layout>
                   </widget>
                  </item>
-                 <item>
-                  <widget class="QFrame" name="sampleRangeValueRule">
-                   <property name="role" stdset="0">
-                    <string>divider</string>
-                   </property>
-                   <property name="frameShape">
-                    <enum>QFrame::HLine</enum>
-                   </property>
-                  </widget>
-                 </item>
-                 <item>
-                  <spacer name="spacer18">
-                   <property name="orientation">
-                    <enum>Qt::Vertical</enum>
-                   </property>
-                   <property name="sizeHint">
-                    <size>
-                     <width>0</width>
-                     <height>0</height>
-                    </size>
-                   </property>
-                  </spacer>
-                 </item>
                 </layout>
                </widget>
               </item>
@@ -1977,7 +1938,7 @@
              <number>24</number>
             </property>
             <property name="spacing">
-             <number>20</number>
+             <number>12</number>
             </property>
             <item>
              <widget class="QLabel" name="forecastTitle">
@@ -1987,6 +1948,53 @@
               <property name="role" stdset="0">
                <string>pageTitle</string>
               </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QWidget" name="forecastOfferSelectorField">
+              <layout class="QVBoxLayout" name="forecastOfferSelectorFieldLayout">
+               <property name="leftMargin">
+                <number>0</number>
+               </property>
+               <property name="topMargin">
+                <number>0</number>
+               </property>
+               <property name="rightMargin">
+                <number>0</number>
+               </property>
+               <property name="bottomMargin">
+                <number>0</number>
+               </property>
+               <property name="spacing">
+                <number>6</number>
+               </property>
+               <item>
+                <widget class="QLabel" name="forecastOfferLabel">
+                 <property name="buddy">
+                  <cstring>forecastOfferSelector</cstring>
+                 </property>
+                 <property name="text">
+                  <string>Предложение из «Цен»</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <widget class="ChevronComboBox" name="forecastOfferSelector">
+                 <property name="sizeAdjustPolicy">
+                  <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
+                 </property>
+                 <property name="minimumContentsLength">
+                  <number>22</number>
+                 </property>
+                 <property name="minimumSize">
+                  <size>
+                   <width>0</width>
+                   <height>32</height>
+                  </size>
+                 </property>
+                </widget>
+               </item>
+              </layout>
              </widget>
             </item>
             <item>
@@ -2009,7 +2017,7 @@
                </property>
                <item>
                 <widget class="QWidget" name="forecastControls">
-                 <layout class="QVBoxLayout" name="forecastControlsLayout">
+                 <layout class="QVBoxLayout" name="forecastControlsLayout" stretch="0,0,0,0,1">
                   <property name="leftMargin">
                    <number>0</number>
                   </property>
@@ -2025,53 +2033,6 @@
                   <property name="spacing">
                    <number>16</number>
                   </property>
-                  <item>
-                   <widget class="QWidget" name="forecastOfferSelectorField">
-                    <layout class="QVBoxLayout" name="forecastOfferSelectorFieldLayout">
-                     <property name="leftMargin">
-                      <number>0</number>
-                     </property>
-                     <property name="topMargin">
-                      <number>0</number>
-                     </property>
-                     <property name="rightMargin">
-                      <number>0</number>
-                     </property>
-                     <property name="bottomMargin">
-                      <number>0</number>
-                     </property>
-                     <property name="spacing">
-                      <number>6</number>
-                     </property>
-                     <item>
-                      <widget class="QLabel" name="forecastOfferLabel">
-                       <property name="buddy">
-                        <cstring>forecastOfferSelector</cstring>
-                       </property>
-                       <property name="text">
-                        <string>Предложение из «Цен»</string>
-                       </property>
-                      </widget>
-                     </item>
-                     <item>
-                      <widget class="ChevronComboBox" name="forecastOfferSelector">
-                       <property name="sizeAdjustPolicy">
-                        <enum>QComboBox::AdjustToMinimumContentsLengthWithIcon</enum>
-                       </property>
-                       <property name="minimumContentsLength">
-                        <number>22</number>
-                       </property>
-                       <property name="minimumSize">
-                        <size>
-                         <width>0</width>
-                         <height>32</height>
-                        </size>
-                       </property>
-                      </widget>
-                     </item>
-                    </layout>
-                   </widget>
-                  </item>
                   <item>
                    <widget class="QLabel" name="frequencyLabel">
                     <property name="buddy">
@@ -2164,19 +2125,6 @@
                       <number>8</number>
                      </property>
                      <item>
-                      <spacer name="spacer6">
-                       <property name="orientation">
-                        <enum>Qt::Horizontal</enum>
-                       </property>
-                       <property name="sizeHint">
-                        <size>
-                         <width>0</width>
-                         <height>0</height>
-                        </size>
-                       </property>
-                      </spacer>
-                     </item>
-                     <item>
                       <widget class="QPushButton" name="calculateForecastButton">
                        <property name="text">
                         <string>Рассчитать прогноз</string>
@@ -2210,19 +2158,6 @@
                      <string>muted</string>
                     </property>
                    </widget>
-                  </item>
-                  <item>
-                   <spacer name="spacer11">
-                    <property name="orientation">
-                     <enum>Qt::Vertical</enum>
-                    </property>
-                    <property name="sizeHint">
-                     <size>
-                      <width>0</width>
-                      <height>0</height>
-                     </size>
-                    </property>
-                   </spacer>
                   </item>
                   <item>
                    <widget class="QFrame" name="durationSheet">
@@ -2338,163 +2273,8 @@
                     <property name="minimumSize">
                      <size>
                       <width>240</width>
-                      <height>230</height>
+                      <height>190</height>
                      </size>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLabel" name="forecastTableTitle">
-                    <property name="text">
-                     <string>Прогноз расхода и затрат</string>
-                    </property>
-                    <property name="role" stdset="0">
-                     <string>sectionTitle</string>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QTableWidget" name="forecastTable">
-                    <property name="accessibleName">
-                     <string>Прогноз по периодам</string>
-                    </property>
-                    <property name="editTriggers">
-                     <set>QAbstractItemView::NoEditTriggers</set>
-                    </property>
-                    <property name="selectionMode">
-                     <enum>QAbstractItemView::NoSelection</enum>
-                    </property>
-                    <property name="selectionBehavior">
-                     <enum>QAbstractItemView::SelectItems</enum>
-                    </property>
-                    <attribute name="horizontalHeaderDefaultSectionSize">
-                     <number>144</number>
-                    </attribute>
-                    <attribute name="horizontalHeaderStretchLastSection">
-                     <bool>false</bool>
-                    </attribute>
-                    <attribute name="verticalHeaderDefaultSectionSize">
-                     <number>44</number>
-                    </attribute>
-                    <row />
-                    <row />
-                    <column>
-                     <property name="text">
-                      <string>Период</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignLeading|AlignVCenter</set>
-                     </property>
-                    </column>
-                    <column>
-                     <property name="text">
-                      <string>Применений</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </column>
-                    <column>
-                     <property name="text">
-                      <string>Расход</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </column>
-                    <column>
-                     <property name="text">
-                      <string>Затраты, ₽</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </column>
-                    <item row="0" column="0">
-                     <property name="text">
-                      <string>Месяц</string>
-                     </property>
-                    </item>
-                    <item row="0" column="1">
-                     <property name="text">
-                      <string>16</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </item>
-                    <item row="0" column="2">
-                     <property name="text">
-                      <string>144 мл</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </item>
-                    <item row="0" column="3">
-                     <property name="text">
-                      <string>100,51</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </item>
-                    <item row="1" column="0">
-                     <property name="text">
-                      <string>Год</string>
-                     </property>
-                    </item>
-                    <item row="1" column="1">
-                     <property name="text">
-                      <string>192</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </item>
-                    <item row="1" column="2">
-                     <property name="text">
-                      <string>1 728 мл</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </item>
-                    <item row="1" column="3">
-                     <property name="text">
-                      <string>1 206,14</string>
-                     </property>
-                     <property name="textAlignment">
-                      <set>AlignTrailing|AlignVCenter</set>
-                     </property>
-                    </item>
-                    <property name="showGrid">
-                     <bool>true</bool>
-                    </property>
-                    <property name="alternatingRowColors">
-                     <bool>false</bool>
-                    </property>
-                    <property name="wordWrap">
-                     <bool>true</bool>
-                    </property>
-                    <attribute name="verticalHeaderVisible">
-                     <bool>false</bool>
-                    </attribute>
-                    <property name="minimumSize">
-                     <size>
-                      <width>0</width>
-                      <height>150</height>
-                     </size>
-                    </property>
-                   </widget>
-                  </item>
-                  <item>
-                   <widget class="QLabel" name="forecastCostNote">
-                    <property name="text">
-                     <string>Затраты рассчитаны по потреблённому средству, без округления до целых упаковок.</string>
-                    </property>
-                    <property name="role" stdset="0">
-                     <string>meta</string>
                     </property>
                    </widget>
                   </item>
@@ -2502,6 +2282,161 @@
                 </widget>
                </item>
               </layout>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="forecastTableTitle">
+              <property name="text">
+               <string>Прогноз расхода и затрат</string>
+              </property>
+              <property name="role" stdset="0">
+               <string>sectionTitle</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QTableWidget" name="forecastTable">
+              <property name="accessibleName">
+               <string>Прогноз по периодам</string>
+              </property>
+              <property name="editTriggers">
+               <set>QAbstractItemView::NoEditTriggers</set>
+              </property>
+              <property name="selectionMode">
+               <enum>QAbstractItemView::NoSelection</enum>
+              </property>
+              <property name="selectionBehavior">
+               <enum>QAbstractItemView::SelectItems</enum>
+              </property>
+              <attribute name="horizontalHeaderDefaultSectionSize">
+               <number>144</number>
+              </attribute>
+              <attribute name="horizontalHeaderStretchLastSection">
+               <bool>false</bool>
+              </attribute>
+              <attribute name="verticalHeaderDefaultSectionSize">
+               <number>44</number>
+              </attribute>
+              <row />
+              <row />
+              <column>
+               <property name="text">
+                <string>Период</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignLeading|AlignVCenter</set>
+               </property>
+              </column>
+              <column>
+               <property name="text">
+                <string>Применений</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </column>
+              <column>
+               <property name="text">
+                <string>Расход</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </column>
+              <column>
+               <property name="text">
+                <string>Затраты, ₽</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </column>
+              <item row="0" column="0">
+               <property name="text">
+                <string>Месяц</string>
+               </property>
+              </item>
+              <item row="0" column="1">
+               <property name="text">
+                <string>16</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </item>
+              <item row="0" column="2">
+               <property name="text">
+                <string>144 мл</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </item>
+              <item row="0" column="3">
+               <property name="text">
+                <string>100,51</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </item>
+              <item row="1" column="0">
+               <property name="text">
+                <string>Год</string>
+               </property>
+              </item>
+              <item row="1" column="1">
+               <property name="text">
+                <string>192</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </item>
+              <item row="1" column="2">
+               <property name="text">
+                <string>1 728 мл</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </item>
+              <item row="1" column="3">
+               <property name="text">
+                <string>1 206,14</string>
+               </property>
+               <property name="textAlignment">
+                <set>AlignTrailing|AlignVCenter</set>
+               </property>
+              </item>
+              <property name="showGrid">
+               <bool>true</bool>
+              </property>
+              <property name="alternatingRowColors">
+               <bool>false</bool>
+              </property>
+              <property name="wordWrap">
+               <bool>true</bool>
+              </property>
+              <attribute name="verticalHeaderVisible">
+               <bool>false</bool>
+              </attribute>
+              <property name="minimumSize">
+               <size>
+                <width>0</width>
+                <height>150</height>
+               </size>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="forecastCostNote">
+              <property name="text">
+               <string>Затраты рассчитаны по потреблённому средству, без округления до целых упаковок.</string>
+              </property>
+              <property name="role" stdset="0">
+               <string>meta</string>
+              </property>
              </widget>
             </item>
             <item>
@@ -2549,7 +2484,7 @@
            <enum>QFrame::NoFrame</enum>
           </property>
           <widget class="QWidget" name="characteristicsPageContent">
-           <layout class="QVBoxLayout" name="characteristicsPageLayout">
+           <layout class="QVBoxLayout" name="characteristicsPageLayout" stretch="0,0,1,0,0">
             <property name="leftMargin">
              <number>24</number>
             </property>
@@ -2677,7 +2612,7 @@
                    <number>0</number>
                   </property>
                   <property name="spacing">
-                   <number>12</number>
+                   <number>8</number>
                   </property>
                   <item>
                    <widget class="QLabel" name="compositionLabel">
@@ -2688,7 +2623,7 @@
                      <string>Состав</string>
                     </property>
                     <property name="alignment">
-                     <set>Qt::AlignCenter</set>
+                     <set>Qt::AlignLeft|Qt::AlignVCenter</set>
                     </property>
                    </widget>
                   </item>
@@ -2704,7 +2639,7 @@
         Отдушка</string>
                     </property>
                     <property name="placeholderText">
-                     <string>Компоненты через запятую, точку с запятой или с новой строки</string>
+                     <string>Например, вода, глицерин, отдушка</string>
                     </property>
                     <property name="minimumSize">
                      <size>
@@ -2733,19 +2668,6 @@
                       <number>8</number>
                      </property>
                      <item>
-                      <spacer name="spacer6">
-                       <property name="orientation">
-                        <enum>Qt::Horizontal</enum>
-                       </property>
-                       <property name="sizeHint">
-                        <size>
-                         <width>0</width>
-                         <height>0</height>
-                        </size>
-                       </property>
-                      </spacer>
-                     </item>
-                     <item>
                       <widget class="QPushButton" name="analyzeCompositionButton">
                        <property name="text">
                         <string>Проанализировать состав</string>
@@ -2760,19 +2682,6 @@
                         <string>primary</string>
                        </property>
                       </widget>
-                     </item>
-                     <item>
-                      <spacer name="spacer8">
-                       <property name="orientation">
-                        <enum>Qt::Horizontal</enum>
-                       </property>
-                       <property name="sizeHint">
-                        <size>
-                         <width>0</width>
-                         <height>0</height>
-                        </size>
-                       </property>
-                      </spacer>
                      </item>
                     </layout>
                    </widget>
@@ -2810,7 +2719,7 @@
                   </property>
                   <item>
                    <widget class="QWidget" name="compositionAnalysisHeader">
-                    <layout class="QHBoxLayout" name="compositionAnalysisHeaderLayout">
+                    <layout class="QHBoxLayout" name="compositionAnalysisHeaderLayout" stretch="0,1">
                      <property name="leftMargin">
                       <number>0</number>
                      </property>
@@ -2837,20 +2746,10 @@
                       </widget>
                      </item>
                      <item>
-                      <spacer name="spacer7">
-                       <property name="orientation">
-                        <enum>Qt::Horizontal</enum>
-                       </property>
-                       <property name="sizeHint">
-                        <size>
-                         <width>0</width>
-                         <height>0</height>
-                        </size>
-                       </property>
-                      </spacer>
-                     </item>
-                     <item>
                       <widget class="QLabel" name="componentCount">
+                       <property name="alignment">
+                        <set>Qt::AlignRight|Qt::AlignVCenter</set>
+                       </property>
                        <property name="text">
                         <string>Уникальных компонентов — 4</string>
                        </property>
@@ -3225,19 +3124,6 @@
                <bool>false</bool>
               </property>
              </widget>
-            </item>
-            <item>
-             <spacer name="spacer11">
-              <property name="orientation">
-               <enum>Qt::Vertical</enum>
-              </property>
-              <property name="sizeHint">
-               <size>
-                <width>0</width>
-                <height>0</height>
-               </size>
-              </property>
-             </spacer>
             </item>
            </layout>
           </widget>

@@ -72,10 +72,17 @@ class ComparisonDelegate(QStyledItemDelegate):
 
 class OfferDelegate(QStyledItemDelegate):
 
+    @staticmethod
+    def wrap_mode(text, metrics, width):
+        if any(metrics.horizontalAdvance(word) > width for word in text.split()):
+            return Qt.TextFlag.TextWrapAnywhere
+        return Qt.TextFlag.TextWordWrap
+
     def sizeHint(self, option, index):
         width = max(40, self.parent().columnWidth(index.column()) - 16)
-        fm = QFontMetrics(option.font)
-        height = fm.boundingRect(QRect(0, 0, width, 1000), Qt.TextFlag.TextWordWrap, index.data() or '').height()
+        fm = QFontMetrics(index.data(Qt.ItemDataRole.FontRole) or option.font)
+        text = index.data() or ''
+        height = fm.boundingRect(QRect(0, 0, width - 1, 10000), self.wrap_mode(text, fm, width - 1), text).height()
         return QSize(width + 16, max(48, height + 16 + (15 if index.data(HINT_ROLE) else 0)))
 
     def paint(self, painter, option, index):
@@ -89,7 +96,7 @@ class OfferDelegate(QStyledItemDelegate):
             painter.save()
             painter.setFont(opt.font)
             painter.setPen(QColor(COLORS['ink']))
-            painter.drawText(option.rect.adjusted(8, 6, -8, -6), opt.displayAlignment | Qt.TextFlag.TextWordWrap, text)
+            painter.drawText(option.rect.adjusted(8, 6, -8, -6), opt.displayAlignment | self.wrap_mode(text, painter.fontMetrics(), option.rect.width() - 16), text)
             painter.restore()
             return
         opt = QStyleOptionViewItem(option)
@@ -104,7 +111,7 @@ class OfferDelegate(QStyledItemDelegate):
         painter.setFont(opt.font)
         painter.setPen(QColor(COLORS['best'] if index.column() == 4 else COLORS['ink']))
         alignment = Qt.AlignmentFlag.AlignRight if index.column() == 4 else Qt.AlignmentFlag.AlignLeft
-        painter.drawText(option.rect.adjusted(8, 4, -8, -18), alignment | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, text)
+        painter.drawText(option.rect.adjusted(8, 4, -8, -18), alignment | Qt.AlignmentFlag.AlignVCenter | self.wrap_mode(text, painter.fontMetrics(), option.rect.width() - 16), text)
         font = QFont(opt.font)
         font.setPixelSize(11)
         font.setWeight(QFont.Weight.Normal)
@@ -348,6 +355,7 @@ class Presentation(QObject):
         self.window = window
         self.table_resize_pending = False
         apply_theme(window)
+        window.setWindowIcon(QIcon(str(ROOT / "assets/icons/household.ico")))
         self.nav = QButtonGroup(window)
         self.nav.setExclusive(True)
         for i, name in enumerate(['Prices', 'Usage', 'Forecast', 'Characteristics', 'Account']):
@@ -405,19 +413,25 @@ class Presentation(QObject):
             window.forecastTable.setRowHeight(i, 36)
             font = QFont(window.forecastTable.font())
             font.setWeight(QFont.Weight.Medium)
-            window.forecastTable.item(i, 3).setFont(font)
+            cost = window.forecastTable.item(i, 3)
+            font.setPixelSize(14)
+            cost.setFont(font)
+            cost.setForeground(QColor(COLORS['action']))
+            cost.setBackground(QColor(COLORS['hover']))
         for table in [window.historyTable, window.compositionTable, window.forecastTable]:
             table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for col in range(window.offersTable.columnCount()):
             window.offersTable.horizontalHeaderItem(col).setTextAlignment((Qt.AlignmentFlag.AlignRight if 2 <= col <= 4 else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
         window.pricesTitle.setWordWrap(True)
+        window.bestStoreValue.setWordWrap(True)
+        window.productInput.textChanged.connect(lambda text: window.productInput.setToolTip('<qt>' + escape(text) + '</qt>' if text else ''))
         for label in [window.forecastGraphTitle, window.durationLabel, window.durationValue, window.forecastDurationCaption]:
             label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for name, text in [('fullUsesLabel', 'Полных применений'), ('sampleCountLabel', 'Количество замеров'), ('sampleRangeLabel', 'Диапазон замеров')]:
             getattr(window, name).setText(text)
         for name in ['averageUsageLabel', 'fullUsesLabel', 'sampleCountLabel', 'sampleRangeLabel']:
             getattr(window, name).setWordWrap(False)
-        for col, text in enumerate(['Период', 'Количество применений', 'Расход средства', 'Затраты, ₽']):
+        for col, text in enumerate(['Период', 'Применений', 'Расход', 'Затраты, ₽']):
             window.forecastTable.horizontalHeaderItem(col).setText(text)
         for col, text in enumerate(['Компонент', 'Доля', 'Роль', 'Пояснение']):
             window.compositionTable.horizontalHeaderItem(col).setText(text)
@@ -479,6 +493,7 @@ class Presentation(QObject):
         while layout.count():
             item = layout.takeAt(0)
             if item.widget():
+                item.widget().hide()
                 item.widget().deleteLater()
         if record is None:
             placeholder = QLabel(w.historyDetails.placeholderText())
@@ -504,9 +519,9 @@ class Presentation(QObject):
         width = w.width()
         small = width < 800
         w.accountStateStack.refresh_current_geometry()
-        w.measurementsInput.setMaximumHeight(max(138, min(260, w.height() - 472)))
-        w.usageColumns.itemAt(1).setAlignment(Qt.AlignmentFlag.AlignTop)
-        w.usageResults.setMaximumHeight(16777215 if small else w.usageResults.minimumSizeHint().height())
+        w.measurementsInput.setMaximumHeight(max(138, min(200, w.height() - 560)))
+        w.forecastGraphPreview.setMinimumHeight(210 if small else max(190, min(280, w.height() - 505)))
+        w.compositionTable.setMinimumHeight(260 if small else max(220, min(620, w.height() - 365)))
         w.navigationLayout.setSpacing(0 if small else 12)
         for name, standard, compact in zip(['Prices', 'Usage', 'Forecast', 'Characteristics', 'Account'], [72, 82, 88, 145, 153], [62, 70, 88, 134, 148]):
             getattr(w, 'nav' + name + 'Button').setFixedWidth(compact if small else standard)

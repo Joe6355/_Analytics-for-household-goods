@@ -139,3 +139,15 @@ py -3.14 -m venv .venv
 - обновил форму в qt дизайнере
 - описал проект и следующие шаги в readme
 ```
+
+## Сборка EXE для Windows
+
+В активированном виртуальном окружении Python 3.14 выполните в PowerShell
+
+```powershell
+python -m pip install -r requirements-build.txt
+.\build.bat
+```
+
+Готовый файл `dist\HouseholdAnalytics.exe` можно запустить без установки Python.
+EXE хранит данные в `%LOCALAPPDATA%\HouseholdAnalytics`. Запуск из исходников использует папку `data` проекта.

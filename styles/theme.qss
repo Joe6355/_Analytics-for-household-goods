@@ -98,3 +98,6 @@ QToolTip { color: @ink; background: @field; border: 1px solid @line; padding: 6p
 QDialog { border: 1px solid @line; border-radius: 4px; }
 QDialog#AuthDialog, QDialog#DeleteHistoryDialog { background: @field; }
 QStatusBar { background: @chrome; color: @muted; border-top: 1px solid @line; font-size: 11px; }
+QLineEdit#passwordInput QToolButton, QLineEdit#passwordConfirmInput QToolButton {
+    min-height: 0; padding: 0; border: none; background: transparent;
+}

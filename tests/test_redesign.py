@@ -226,3 +226,22 @@ class RedesignInteractionTests(unittest.TestCase):
         self.assertFalse(self.window.openHistoryButton.isEnabled())
         reopened=FileAccountStorage(Path(self.tmp.name)/'accounts.sqlite3')
         self.assertNotIn(victim.entry_id,[r['id'] for r in reopened.request('/history',token=token)[1]['entries']])
+
+    def test_long_store_expands_price_row(self):
+        from decimal import Decimal
+        from workspace_state import Offer
+        w = self.window
+        w.offers.append(Offer('МагазинБезПробелов' * 4, Decimal('500'), Decimal('100'), 'Гель'))
+        w.update_offers_table()
+        self.app.processEvents()
+        self.assertGreater(w.offersTable.rowHeight(0), 60)
+
+    def test_forecast_full_width_and_graph_scaling(self):
+        w = self.window
+        w.sectionList.setCurrentRow(2)
+        for width, height in [(690, 640), (1040, 800)]:
+            w.resize(width, height)
+            self.app.processEvents()
+            self.assertEqual(w.forecastTable.width(), w.forecastOfferSelector.width())
+            self.assertEqual(w.forecastPageScroll.horizontalScrollBar().maximum(), 0)
+        self.assertGreater(w.forecastGraphPreview.height(), 220)

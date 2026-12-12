@@ -139,6 +139,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
             index = selector.findData(self.selected_offer_id) if self.selected_offer_id else 0
             with QSignalBlocker(selector):
                 selector.setCurrentIndex(max(0, index))
+            selector.update_offer_height()
             selector.setToolTip(selector.currentData(Qt.ItemDataRole.ToolTipRole) or selector.currentText())
         self.update_customer_rating()
         self.refresh_offer_markers()
@@ -351,6 +352,10 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    window = HouseholdGoodsWindow(state_path=PROJECT_DIR / "data" / "workspace.json")
+    data_dir = PROJECT_DIR / "data"
+    if getattr(sys, "frozen", False):
+        from PyQt6.QtCore import QStandardPaths
+        data_dir = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)) / "HouseholdAnalytics"
+    window = HouseholdGoodsWindow(state_path=data_dir / "workspace.json")
     window.show()
     sys.exit(app.exec())
