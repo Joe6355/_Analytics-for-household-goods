@@ -5,10 +5,15 @@ from dataclasses import dataclass
 from functools import partial
 from html import escape
 
-from PyQt6.QtCore import QDateTime, QObject, QRunnable, QSignalBlocker, QThreadPool, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtWidgets import QApplication, QHeaderView, QTableWidgetItem
+from PyQt6.QtCore import QCoreApplication, QDateTime, QEvent, QObject, QRunnable, QSignalBlocker, QThreadPool, Qt, pyqtSignal, pyqtSlot
+from PyQt6.QtWidgets import QApplication, QDialog, QHeaderView, QLabel, QMenu, QTableWidgetItem, QVBoxLayout
+from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6 import uic
 
-from account_storage import AccountStorage, RequestError
+from account_storage import RequestError
+from account_files import FileAccountStorage
+from presentation import AuthDialog, ModalScrim
+from theme import ROOT, mark_error
 
 
 LOGGER = logging.getLogger(__name__)
@@ -39,8 +44,8 @@ class AccountJob(QRunnable):
         except RequestError as failure:
             status, data, error = failure.status, {}, str(failure)
         except (OSError, sqlite3.Error):
-            LOGGER.exception("Не удалось открыть локальную базу аккаунтов")
-            status, data, error = 503, {}, "Локальная база недоступна. Проверьте доступ к папке data."
+            LOGGER.exception("Не удалось открыть локальные файлы аккаунта")
+            status, data, error = 503, {}, "Локальные файлы недоступны. Проверьте доступ к папке data."
         except Exception:
             LOGGER.exception("Не удалось выполнить действие в личном кабинете")
             status, data, error = 500, {}, "Не удалось прочитать данные личного кабинета."
@@ -53,33 +58,48 @@ class AccountController(QObject):
     def __init__(self, window, database_path):
         super().__init__(window)
         self.window = window
-        self.storage = AccountStorage(database_path)
+        self.storage = FileAccountStorage(database_path)
         self.jobs = QThreadPool(self)
         self.jobs.setMaxThreadCount(1)
         self.result_ready.connect(self.finish_request)
         self.token = None
+        self.email = ''
         self.history_request = 0
+        self.auth_generation = 0
+        self.auth_dialog = None
+        self.deleting = False
         self.account_rows = []
         self.csv_rows = None
         self.displayed_rows = []
-
-        window.accountStatus.setTextFormat(Qt.TextFormat.PlainText)
         window.historyHint.setTextFormat(Qt.TextFormat.PlainText)
-        window.signInTitle.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        window.connect_screen_action(window.signInButton.clicked, "Личный кабинет", self.sign_in_or_out)
-        window.connect_screen_action(window.registerButton.clicked, "Личный кабинет", partial(self.authenticate, "/register"))
-        window.connect_screen_action(window.passwordInput.returnPressed, "Личный кабинет", self.sign_in_or_out)
+        window.openLoginButton.clicked.connect(lambda: self.open_auth('login'))
+        window.openRegisterButton.clicked.connect(lambda: self.open_auth('register'))
         table = window.historyTable
         table.horizontalHeader().setStretchLastSection(False)
         table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        table.verticalHeader().setMinimumSectionSize(34)
-        table.setColumnWidth(0, 122)
-        table.setColumnWidth(2, 142)
+        table.verticalHeader().setMinimumSectionSize(40)
+        table.setColumnWidth(0, 132)
+        table.setColumnWidth(2, 144)
         table.itemSelectionChanged.connect(self.show_selected_record)
+        table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        table.customContextMenuRequested.connect(self.show_history_menu)
+        self.context_shortcuts = []
+        for key in ('Shift+F10', 'Menu'):
+            shortcut = QShortcut(QKeySequence(key), table)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(lambda: self.show_history_menu(None))
+            self.context_shortcuts.append(shortcut)
+        self.empty_label = QLabel(table.viewport())
+        self.empty_label.setWordWrap(True)
+        self.empty_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        empty_layout = QVBoxLayout(table.viewport())
+        empty_layout.setContentsMargins(12, 20, 12, 12)
+        empty_layout.addWidget(self.empty_label)
+        empty_layout.addStretch()
         window.historySearchInput.textChanged.connect(self.filter_history)
-        window.connect_screen_action(window.copyHistoryButton.clicked, "Личный кабинет", self.copy_selected_record)
-        window.connect_screen_action(window.openHistoryButton.clicked, "Личный кабинет", self.open_selected_record)
+        window.connect_screen_action(window.copyHistoryButton.clicked, 'Личный кабинет', self.copy_selected_record)
+        window.connect_screen_action(window.openHistoryButton.clicked, 'Личный кабинет', self.open_selected_record)
         self.show_session()
 
     def send(self, path, on_finished, *, data=None, token=None):
@@ -87,79 +107,114 @@ class AccountController(QObject):
         self.jobs.start(AccountJob(request, self.result_ready, on_finished))
 
     def finish_pending_jobs(self):
+        self.auth_generation += 1
         self.jobs.waitForDone()
+        QCoreApplication.sendPostedEvents(self, QEvent.Type.MetaCall)
+        self.jobs.waitForDone()
+        QCoreApplication.sendPostedEvents(self, QEvent.Type.MetaCall)
 
     @pyqtSlot(object, int, dict, str)
     def finish_request(self, callback, status, data, error):
-        self.window.run_screen_action("Личный кабинет", callback, status, data, error)
+        self.window.run_screen_action('Личный кабинет', callback, status, data, error)
 
-    def set_auth_busy(self, busy):
-        for field in (self.window.emailInput, self.window.passwordInput,
-                      self.window.signInButton, self.window.registerButton):
-            field.setEnabled(not busy)
+    def open_auth(self, kind):
+        if self.token:
+            return
+        if self.auth_dialog is not None:
+            self.auth_dialog.reject()
+        self.auth_generation += 1
+        dialog = AuthDialog(kind, self.window)
+        self.auth_dialog = dialog
+        dialog.emailInput.setText(self.email)
+        dialog.submitButton.clicked.connect(lambda: self.authenticate('/register' if kind == 'register' else '/login'))
+        dialog.switchAuthButton.clicked.connect(lambda: self.open_auth('login' if kind == 'register' else 'register'))
+        dialog.finished.connect(lambda _result, d=dialog: self.auth_closed(d))
+        dialog.open()
+
+    def auth_closed(self, dialog):
+        if dialog is self.auth_dialog:
+            self.auth_generation += 1
+            self.auth_dialog = None
+        dialog.passwordInput.clear()
+        if dialog.kind == 'register':
+            dialog.passwordConfirmInput.clear()
+        dialog.deleteLater()
 
     def authenticate(self, path):
-        email = self.window.emailInput.text().strip()
-        password = self.window.passwordInput.text()
+        dialog = self.auth_dialog
+        if dialog is None or not dialog.submitButton.isEnabled():
+            return
+        email = dialog.emailInput.text().strip()
+        password = dialog.passwordInput.text()
+        for field in [dialog.emailInput, dialog.passwordInput] + ([dialog.passwordConfirmInput] if dialog.kind == 'register' else []):
+            mark_error(field, False)
         if not email or not password:
-            self.window.accountStatus.setText("Введите почту и пароль.")
+            dialog.set_error('Введите почту и пароль.')
+            mark_error(dialog.emailInput, not email)
+            mark_error(dialog.passwordInput, not password)
             return
-
-        self.set_auth_busy(True)
-        self.window.accountStatus.setText("Проверяю локальный аккаунт…")
-        self.send(path, self.finish_authentication, data={"email": email, "password": password})
-
-    def finish_authentication(self, _status, data, error):
-        self.set_auth_busy(False)
-        token = data.get("token")
-        email = data.get("email")
-        if error or not isinstance(token, str) or not TOKEN_PATTERN.fullmatch(token) or not isinstance(email, str):
-            self.window.accountStatus.setText(error or "Получены некорректные данные аккаунта.")
+        if dialog.kind == 'register' and password != dialog.passwordConfirmInput.text():
+            dialog.set_error('Пароли не совпадают.')
+            mark_error(dialog.passwordConfirmInput, True)
+            dialog.passwordConfirmInput.setFocus()
             return
+        generation = self.auth_generation
+        self.email = email
+        dialog.set_busy(True)
+        dialog.accountStatus.setText('Проверяю локальный аккаунт…')
+        self.send(path, partial(self.finish_authentication, generation, dialog), data={'email': email, 'password': password})
 
+    def finish_authentication(self, generation, dialog, _status, data, error):
+        token = data.get('token')
+        if generation != self.auth_generation or dialog is not self.auth_dialog:
+            if isinstance(token, str) and TOKEN_PATTERN.fullmatch(token):
+                self.send('/logout', lambda *_: None, data={}, token=token)
+            return
+        dialog.set_busy(False)
+        email = data.get('email')
+        if error or not isinstance(token, str) or (not TOKEN_PATTERN.fullmatch(token)) or (not isinstance(email, str)):
+            dialog.set_error(error or 'Получены некорректные данные аккаунта.')
+            return
         self.token = token
-        self.window.emailInput.setText(email)
+        self.email = email
+        dialog.accept()
         self.show_session()
         self.refresh_history()
 
     def sign_in_or_out(self):
         if not self.token:
-            self.authenticate("/login")
+            self.open_auth('login')
             return
-
         token = self.token
         self.token = None
+        self.history_request += 1
         self.show_session()
-        self.set_auth_busy(True)
-        self.window.accountStatus.setText("Завершаю сеанс…")
-        self.send("/logout", self.finish_logout, data={}, token=token)
+        self.send('/logout', self.finish_logout, data={}, token=token)
 
     def finish_logout(self, _status, _data, error):
-        self.set_auth_busy(False)
-        message = "Сеанс закрыт в приложении. Не удалось обновить локальную базу." if error else "Вы вышли из аккаунта."
-        self.window.accountStatus.setText(message)
+        self.window.statusBar().showMessage('Сеанс закрыт в приложении. Не удалось обновить файл сеансов.' if error else 'Вы вышли из аккаунта.', 6000)
 
     def show_session(self):
         window = self.window
-        signed_in = self.token is not None
-        window.emailInput.setReadOnly(signed_in)
-        window.passwordInput.clear()
-        window.passwordLabel.setVisible(not signed_in)
-        window.passwordInput.setVisible(not signed_in)
-        window.registerButton.setVisible(not signed_in)
-        window.signInButton.setText("Выйти" if signed_in else "Войти")
-        window.signInTitle.setText("Аккаунт" if signed_in else "Вход")
-        window.accountStatus.setText("" if signed_in else "Для регистрации нужен пароль от 15 символов.")
+        signed = self.token is not None
+        window.accountStateStack.setCurrentIndex(1 if signed else 0)
+        window.accountButton.set_signed_in(signed)
+        window.presentation.account_menu.menu.close()
+        window.presentation.account_menu.timer.stop()
         self.account_rows = []
         self.csv_rows = None
         window.historySearchInput.clear()
         self.display_history([])
-        window.historyHint.setText("" if signed_in else "История появится после входа.")
+        self.set_history_hint('')
 
     def end_expired_session(self):
         self.token = None
         self.show_session()
-        self.window.accountStatus.setText("Сеанс завершён. Войдите снова.")
+        self.window.statusBar().showMessage('Сеанс завершён. Войдите снова.', 6000)
+
+    def set_history_hint(self, text):
+        self.window.historyHint.setText(text)
+        self.window.historyHint.setVisible(bool(text))
 
     def refresh_history(self, *, announce=False):
         token = self.token
@@ -167,7 +222,7 @@ class AccountController(QObject):
             return
         self.history_request += 1
         request_number = self.history_request
-        self.window.historyHint.setText("Загружаю историю…")
+        self.set_history_hint("Загружаю историю…")
 
         def display(status, data, error):
             if token != self.token or request_number != self.history_request:
@@ -176,11 +231,11 @@ class AccountController(QObject):
                 self.end_expired_session()
             elif error:
                 if self.csv_rows is None:
-                    self.window.historyHint.setText(error)
+                    self.set_history_hint(error)
             else:
                 self.show_history(data.get("entries"))
                 if announce and self.csv_rows is None:
-                    self.window.historyHint.setText(f"История обновлена. Записей — {len(self.account_rows)}.")
+                    self.set_history_hint(f"История обновлена. Записей — {len(self.account_rows)}.")
                     if self.account_rows:
                         self.window.historyTable.selectRow(0)
 
@@ -189,7 +244,7 @@ class AccountController(QObject):
     def show_history(self, entries):
         if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
             if self.csv_rows is None:
-                self.window.historyHint.setText("История имеет неизвестный формат.")
+                self.set_history_hint("История имеет неизвестный формат.")
             return
 
         rows = []
@@ -209,7 +264,7 @@ class AccountController(QObject):
         self.account_rows = rows
         if self.csv_rows is None:
             self.display_history(rows)
-            self.window.historyHint.setText("Выберите запись, чтобы увидеть исходные данные и итог." if rows else "Пока пусто.")
+            self.set_history_hint("")
 
     def display_history(self, rows):
         table = self.window.historyTable
@@ -231,6 +286,7 @@ class AccountController(QObject):
                 if previous and (row == previous or row.entry_id is not None and row.entry_id == previous.entry_id):
                     table.selectRow(index)
         self.filter_history()
+        table.resizeRowsToContents()
 
     def selected_record(self):
         selected = self.window.historyTable.selectionModel().selectedRows()
@@ -255,6 +311,8 @@ class AccountController(QObject):
             "По этому запросу ничего не найдено." if query and not matching
             else "Выберите запись, чтобы увидеть подробности"
         )
+        self.empty_label.setText('По этому запросу ничего не найдено.' if query and not matching else 'История действий пока пуста\nЗдесь будут отображаться выполненные расчёты и другие сохранённые действия')
+        self.empty_label.setVisible(not matching)
         self.show_selected_record()
 
     def show_selected_record(self):
@@ -264,10 +322,12 @@ class AccountController(QObject):
             window.historyDetails.clear()
             window.copyHistoryButton.setEnabled(False)
             window.openHistoryButton.setEnabled(False)
+            window.presentation.show_record(None)
             return
 
         details = row.details or "В записи сохранились дата, товар и действие."
         window.historyDetails.setPlainText(f"{row.action} — {row.date}\n{row.product}\n\n{details}")
+        window.presentation.show_record(row)
         window.copyHistoryButton.setEnabled(True)
         can_open = window.can_open_history_record(row.action, row.snapshot)
         window.openHistoryButton.setEnabled(can_open)
@@ -288,7 +348,7 @@ class AccountController(QObject):
     def show_csv_history(self, rows):
         self.csv_rows = [HistoryRow(*row) for row in rows]
         self.display_history(self.csv_rows)
-        self.window.historyHint.setText(
+        self.set_history_hint(
             f"История из CSV: {len(rows)} записей. Для возврата нажмите «История аккаунта»."
         )
 
@@ -297,7 +357,7 @@ class AccountController(QObject):
         self.window.historySearchInput.clear()
         self.display_history(self.account_rows)
         if not self.token:
-            self.window.historyHint.setText("Войдите в аккаунт, чтобы открыть историю.")
+            self.set_history_hint("Войдите в аккаунт, чтобы открыть историю.")
             return
         self.refresh_history(announce=True)
 
@@ -321,3 +381,60 @@ class AccountController(QObject):
                 self.refresh_history()
 
         self.send("/history", saved, data=payload, token=token)
+
+    def show_history_menu(self, pos):
+        table = self.window.historyTable
+        index = table.currentIndex() if pos is None else table.indexAt(pos)
+        if not index.isValid() or table.isRowHidden(index.row()):
+            return
+        record = self.displayed_rows[index.row()]
+        table.selectRow(index.row())
+        menu = QMenu(table)
+        action = menu.addAction('Удалить запись')
+        action.setEnabled(bool(self.token) and self.csv_rows is None and (record.entry_id is not None) and (not self.deleting))
+        if self.csv_rows is not None:
+            menu.setToolTipsVisible(True)
+            action.setToolTip('Удаление доступно в истории аккаунта')
+        action.triggered.connect(lambda: self.confirm_delete(record))
+        point = table.visualRect(index).center() if pos is None else pos
+        menu.exec(table.viewport().mapToGlobal(point))
+
+    def confirm_delete(self, record):
+        if not self.token or self.csv_rows is not None or record.entry_id is None or self.deleting:
+            return
+        dialog = QDialog(self.window)
+        uic.loadUi(str(ROOT / 'ui/delete-history.ui'), dialog)
+        dialog.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        dialog.setModal(True)
+        dialog.scrim = ModalScrim(self.window, dialog)
+        dialog.deleteTarget.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.deleteTarget.setText(f'{record.product} · {record.action}\n{record.date}')
+        dialog.cancelDeleteButton.setDefault(True)
+        dialog.cancelDeleteButton.setFocus()
+        dialog.cancelDeleteButton.clicked.connect(dialog.reject)
+        dialog.confirmDeleteButton.clicked.connect(dialog.accept)
+        token = self.token
+        dialog.accepted.connect(lambda: self.delete_record(record.entry_id, token))
+        dialog.finished.connect(dialog.deleteLater)
+        dialog.adjustSize()
+        dialog.move(self.window.mapToGlobal(self.window.rect().center()) - dialog.rect().center())
+        dialog.open()
+
+    def delete_record(self, entry_id, token):
+        if self.deleting or token != self.token:
+            return
+        self.deleting = True
+        self.set_history_hint('Удаляю запись…')
+
+        def deleted(status, _data, error):
+            self.deleting = False
+            if token != self.token:
+                return
+            if status == 401:
+                self.end_expired_session()
+            elif error:
+                self.set_history_hint('Не удалось удалить запись. ' + error)
+            else:
+                self.refresh_history()
+                self.window.statusBar().showMessage('Запись удалена.', 3000)
+        self.send('/history/delete', deleted, data={'entry_id': entry_id}, token=token)

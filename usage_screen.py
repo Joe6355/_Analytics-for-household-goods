@@ -31,7 +31,7 @@ class UsageScreen:
         self.statusBar().clearMessage()
 
     def set_usage_unit(self, unit):
-        self.measurementsLabel.setText(f"<b>Замеры за одно применение, {unit}</b>")
+        self.measurementsLabel.setText(f"Замеры за одно применение, {unit}")
         self.clear_usage_result()
 
     def change_usage_unit(self, unit):
@@ -94,7 +94,6 @@ class UsageScreen:
             self.fullUsesValue.setText(full_uses_text)
             self.sampleCountValue.setText(str(len(samples)))
             self.sampleRangeValue.setText(f"{range_text} {self.packageUnit.currentText()}")
-            self.statusBar().showMessage("Расход рассчитан.", 3000)
             if record:
                 details = (
                     f"Средний расход — {self.averageUsageValue.text()}\n"

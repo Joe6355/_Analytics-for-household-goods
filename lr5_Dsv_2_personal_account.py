@@ -22,22 +22,10 @@ class PersonalAccountCSV:
         self.window = window
         self.table = window.historyTable
 
-        # кнопки под историей
-        self.load_button = QPushButton("Загрузить CSV", window.accountPage)
-        self.load_button.setObjectName("loadHistoryCsvButton")
-
-        self.save_button = QPushButton("Сохранить CSV", window.accountPage)
-        self.save_button.setObjectName("saveHistoryCsvButton")
-        self.account_button = QPushButton("История аккаунта", window.accountPage)
-        self.account_button.setObjectName("showAccountHistoryButton")
-
-        buttons = QHBoxLayout()
-        buttons.addWidget(self.load_button)
-        buttons.addWidget(self.save_button)
-        buttons.addWidget(self.account_button)
-
-        history_layout = window.findChild(QVBoxLayout, "historyLayout")
-        history_layout.addLayout(buttons)
+        # Кнопки редактируются в Qt Designer; CSV-формат и обработчики сохранены.
+        self.load_button = window.loadHistoryCsvButton
+        self.save_button = window.saveHistoryCsvButton
+        self.account_button = window.showAccountHistoryButton
 
         window.connect_screen_action(self.load_button.clicked, "Личный кабинет", self.load_csv)
         window.connect_screen_action(self.save_button.clicked, "Личный кабинет", self.save_csv)

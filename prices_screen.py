@@ -70,15 +70,15 @@ class PricesScreen:
         header.sectionClicked.connect(lambda column: self.run_screen_action("Цены", self.sort_offers, column))
         self.offersTable.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.offersTable.verticalHeader().setMinimumSectionSize(34)
-        for column, width in enumerate((108, 74, 70, 96, 124), start=1):
+        for column, width in enumerate((118, 86, 86, 110, 150), start=1):
             self.offersTable.setColumnWidth(column, width)
         self.load_comparison_selector()
+        self.presentation.sync_comparisons()
 
     def resize_price_table(self, width):
         table = self.offersTable
         other_columns = sum(table.columnWidth(column) for column in range(1, table.columnCount()))
-        scroll_margin = self.pricesPageScroll.verticalScrollBar().sizeHint().width()
-        table.setColumnWidth(0, max(148, width - other_columns - 2 * scroll_margin - 2))
+        table.setColumnWidth(0, max(148, table.viewport().width() - other_columns))
 
     @property
     def comparison(self):
@@ -218,7 +218,7 @@ class PricesScreen:
         self.price_loading = loading
         for field in (self.productLinkInput, self.loadPriceButton, self.loadPriceFileButton, self.addOfferButton, self.loadCsvButton,
                       self.storeInput, self.offerPackageInput, self.offerPriceInput,
-                      self.comparisonSelector, self.newComparisonButton, self.manageComparisonButton):
+                      self.comparisonSelector, self.comparisonList, self.newComparisonButton, self.manageComparisonButton):
             field.setEnabled(not loading)
         self.offerUnit.setEnabled(not loading)
         self.update_offer_buttons()
@@ -256,6 +256,8 @@ class PricesScreen:
         self.account.record("Загрузка цены", product.name, f"{store} — {details}" if store else details)
 
         missing = [field for value, field in ((store, "магазин"), (unit, "фасовку")) if not value]
+        if missing:
+            self.manualOfferToggle.setChecked(True)
         if missing:
             self.statusBar().showMessage(f"Укажите {' и '.join(missing)} и нажмите «Добавить».", 10000)
             focus = self.offerPackageInput if store else self.storeInput
@@ -517,6 +519,8 @@ class PricesScreen:
     def update_offer_difference(self, offer):
         if offer is None or len(self.offers) < 2:
             self.offerDifferenceLabel.hide()
+            self.differenceCaption.setText("Разница за выбранную упаковку")
+            self.differenceValue.setText("—")
             return
 
         difference = (offer.price_per_unit - self.offers[0].price_per_unit) * Fraction(offer.amount)
@@ -527,7 +531,8 @@ class PricesScreen:
         amount = format(offer.amount, "f").replace(".", ",")
         unit = self.comparison.unit
         self.offerDifferenceLabel.setText(f"Разница с лучшей ценой за {amount} {unit} — {money}.")
-        self.offerDifferenceLabel.show()
+        self.differenceCaption.setText(f"Разница за выбранные {amount} {unit}")
+        self.differenceValue.setText(("+" if difference > 0 else "") + money)
 
     def update_offers_table(self):
         unit = self.comparison.unit
@@ -570,8 +575,12 @@ class PricesScreen:
         self.update_offer_buttons()
         self.load_offer_selectors()
         self.schedule_workspace_save()
+        self.presentation.sync_comparisons()
+        self.refresh_offer_markers()
 
         if len(self.offers) < 2:
+            self.bestPriceValue.setText("—")
+            self.bestStoreValue.setText("Добавьте два предложения")
             self.bestPriceLabel.setText("Добавьте два предложения по одному товару для сравнения.")
             return
 
@@ -582,3 +591,31 @@ class PricesScreen:
         )
         best_amount = format_number(best_price * scale, 2)
         self.bestPriceLabel.setText(f"Лучшая из указанных цен — {best_amount} ₽ за {quantity} ({', '.join(best_offers)}).")
+        self.bestPriceValue.setText(f"{best_amount} ₽ / {quantity}")
+        self.bestStoreValue.setText(", ".join(best_offers))
+
+    def refresh_offer_markers(self):
+        from presentation import HINT_ROLE
+        from theme import COLORS
+        from PyQt6.QtGui import QColor, QFont
+        best = self.offers[0].price_per_unit if len(self.offers) >= 2 else None
+        offers = {o.offer_id:o for o in self.offers}
+        for row in range(self.offersTable.rowCount()):
+            offer = offers.get(self.offer_id_at(row))
+            if offer is None:
+                continue
+            applied = offer.offer_id == self.selected_offer_id
+            self.offersTable.item(row,0).setData(HINT_ROLE, 'В расчёте' if applied else None)
+            item = self.offersTable.item(row,4)
+            is_best = best is not None and offer.price_per_unit == best
+            item.setData(HINT_ROLE, 'Лучшая цена' if is_best else None)
+            item.setBackground(QColor(COLORS['bestBg'] if is_best else COLORS['surface']))
+            for col in (3,4):
+                font = QFont(self.offersTable.font())
+                font.setWeight(QFont.Weight.Medium)
+                font.setPixelSize(14)
+                self.offersTable.item(row,col).setFont(font)
+            meta_font=QFont(self.offersTable.font())
+            meta_font.setPixelSize(11)
+            self.offersTable.item(row,5).setFont(meta_font)
+        self.offersTable.resizeRowsToContents()

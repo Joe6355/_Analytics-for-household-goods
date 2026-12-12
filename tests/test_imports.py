@@ -365,7 +365,7 @@ class ImportFlowTests(unittest.TestCase):
         self.assertEqual(window.characteristicsProduct.text(), name)
         self.assertEqual(window.compositionInput.toPlainText(), ingredients)
         window.analyzeCompositionButton.click()
-        self.assertEqual(window.componentCount.text(), "Уникальных компонентов — 3\nПовторы — Вода")
+        self.assertEqual(window.componentCount.text(), "Уникальных компонентов — 3 · Повторы — Вода")
         marks = [window.compositionTable.item(row, 3) for row in range(3)]
         self.assertEqual([mark.text().splitlines()[0] for mark in marks],
                          ["Основа состава", "Требует внимания", "Функциональная добавка"])

@@ -102,19 +102,24 @@ class AccountCSVTests(unittest.TestCase):
             self.assertTrue(check())
 
         with patch.dict(os.environ, {"HOUSEHOLD_API_URL": "http://127.0.0.1:1"}):
-            self.window.emailInput.setText("test-local@example.test")
-            self.window.passwordInput.setText("Пароль для локальной проверки")
-            self.window.registerButton.click()
+            self.account.open_auth('register')
+            dialog = self.account.auth_dialog
+            dialog.emailInput.setText("test-local@example.test")
+            dialog.passwordInput.setText("Пароль для локальной проверки")
+            dialog.passwordConfirmInput.setText("Пароль для локальной проверки")
+            dialog.submitButton.click()
             wait_for(lambda: self.account.token is not None)
-            self.assertTrue((self.path / "accounts.sqlite3").exists())
+            self.assertTrue((self.path / "accounts.csv").exists())
+            self.assertFalse((self.path / "accounts.sqlite3").exists())
             self.account.record("Прогноз", "Гель", "180 мл в месяц")
             self.csv.account_button.click()
             wait_for(lambda: self.window.historyHint.text() == "История обновлена. Записей — 1.")
             self.assertIn("180 мл в месяц", self.window.historyDetails.toPlainText())
-            self.window.signInButton.click()
-            wait_for(self.window.signInButton.isEnabled)
-            self.window.passwordInput.setText("Пароль для локальной проверки")
-            self.window.signInButton.click()
+            self.account.sign_in_or_out()
+            self.account.open_auth('login')
+            dialog = self.account.auth_dialog
+            dialog.passwordInput.setText("Пароль для локальной проверки")
+            dialog.submitButton.click()
             wait_for(lambda: self.window.historyTable.rowCount() == 1)
             self.assertEqual(self.window.historyTable.item(0, 1).text(), "Гель")
 

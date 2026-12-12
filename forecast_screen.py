@@ -85,7 +85,7 @@ class ForecastScreen:
         self.durationValue.setText("—")
         self.durationValue.show()
         self.forecastDurationCaption.hide()
-        self.forecastGraphPreview.setText("График появится после расчёта")
+        self.forecastGraphPreview.clear_graph()
         self.forecastGraphPreview.setAccessibleDescription("")
         self.forecastGraphValue.hide()
         self.set_forecast_rows((("—", "—", "—"),) * self.forecastTable.rowCount())
@@ -144,7 +144,7 @@ class ForecastScreen:
             for day in range(FORECAST_GRAPH_DAYS + 1)
         ]
         text = f"Через {FORECAST_GRAPH_DAYS} дней — {format_quantity(remaining[-1])} {unit}"
-        self.forecastGraphPreview.setPixmap(draw_remaining_graph(remaining))
+        self.forecastGraphPreview.set_remaining(remaining, unit)
         self.forecastGraphPreview.setAccessibleDescription(text)
         self.forecastGraphValue.setText(text)
         self.forecastGraphValue.show()

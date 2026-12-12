@@ -15,6 +15,7 @@ from characteristics_screen import CharacteristicsScreen
 from forecast_screen import ForecastScreen
 from lr5_Dsv_2_personal_account import PersonalAccountCSV
 from prices_screen import PricesScreen
+from presentation import Presentation
 from usage_screen import UsageScreen
 from workspace_state import DEFAULT_COMPARISON_NAME, Comparison, LocalWorkspace, UsageSamples, WorkspaceState
 
@@ -43,6 +44,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
         self.selected_offer_id = None
         self.offer_choices = {}
         self.offer_selectors = (self.usageOfferSelector, self.forecastOfferSelector, self.characteristicsOfferSelector)
+        self.presentation = Presentation(self)
         self.set_usage_price_note("")
         load_warning = ""
         if self.local_workspace is not None:
@@ -54,7 +56,6 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
             except OSError:
                 LOGGER.exception("Не удалось прочитать файл рабочего состояния")
                 load_warning = "Черновик недоступен. Проверьте доступ к файлу данных."
-        self.sidebarImage.setPixmap(QPixmap(str(PROJECT_DIR / "household-goods-sidebar.png")))
         self.setup_usage_screen()
         self.setup_forecast_screen()
         self.setup_prices_screen()
@@ -85,25 +86,17 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
             for _, _, _, changed in self.draft_bindings():
                 changed.connect(self.schedule_workspace_save)
         self.update_page()
+        QTimer.singleShot(0, self.presentation.resize)
         if load_warning:
             self.workspace_notice = QLabel(load_warning)
             self.statusBar().addPermanentWidget(self.workspace_notice)
+            self.statusBar().show()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if not hasattr(self, "account"):
             return
-        self.sidebarImage.setVisible(event.size().height() >= 555)
-        margins = self.workspaceLayout.contentsMargins()
-        width = min(
-            event.size().width() - self.sidebar.width() - margins.left() - margins.right(),
-            self.sectionStack.maximumWidth(),
-        )
-        self.resize_price_table(width)
-        for columns, minimum_width in ((self.usageColumns, 575), (self.accountColumns, 645)):
-            direction = QBoxLayout.Direction.TopToBottom if width < minimum_width else QBoxLayout.Direction.LeftToRight
-            if columns.direction() != direction:
-                columns.setDirection(direction)
+        self.presentation.resize()
 
     def run_screen_action(self, screen, action, *args):
         try:
@@ -135,9 +128,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
                 for offer_id, (comparison, offer) in self.offer_choices.items():
                     amount = format(offer.amount, "f").replace(".", ",")
                     price = format_number(Fraction(offer.price), 2)
-                    label = f"{comparison.name} · {offer.store} · {amount} {comparison.unit} · {price} ₽"
-                    if offer.product and offer.product.casefold() != comparison.name.casefold():
-                        label += f" — {offer.product}"
+                    label = f"{offer.product or comparison.name} — {offer.store} · {amount} {comparison.unit} · {price} ₽"
                     selector.addItem(label, offer_id)
                     selector.setItemData(selector.count() - 1, f"<qt>{escape(label)}</qt>", Qt.ItemDataRole.ToolTipRole)
                 selector.setEnabled(bool(self.offer_choices))
@@ -150,6 +141,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
                 selector.setCurrentIndex(max(0, index))
             selector.setToolTip(selector.currentData(Qt.ItemDataRole.ToolTipRole) or selector.currentText())
         self.update_customer_rating()
+        self.refresh_offer_markers()
 
     def choose_offer(self, offer_id):
         self.show_customer_rating()
@@ -350,6 +342,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
         self.clear_forecast()
         self.usage_context = (comparison, unit)
         self.selected_offer_id = offer.offer_id
+        self.refresh_offer_markers()
         self.update_offer_selector_selection()
         self.update_characteristics_package()
         self.analyze_composition(record=False, show_empty=False)

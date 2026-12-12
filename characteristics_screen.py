@@ -7,14 +7,15 @@ from PyQt6.QtWidgets import QHeaderView, QTableWidgetItem
 
 from calculations import average_usage, calculate_usage, format_number, format_quantity, read_measurements, read_package_amount
 from composition_analysis import analyze_components
+from theme import COLORS
 
 
 COMPONENT_MARKS = {
-    "base": ("Основа состава", "#e1f1e5", "#1b5437"),
-    "functional": ("Функциональная добавка", "#e5eef5", "#254862"),
-    "attention": ("Требует внимания", "#fff0c9", "#634409"),
-    "label": ("Сверьте предупреждения", "#fbe4e0", "#792720"),
-    "unknown": ("Нужны данные", "#edeef0", "#424851"),
+    "base": ("Основа состава", COLORS['manual'], COLORS['muted']),
+    "functional": ("Функциональная добавка", COLORS['surface'], COLORS['muted']),
+    "attention": ("Требует внимания", COLORS['bestBg'], COLORS['best']),
+    "label": ("Сверьте предупреждения", COLORS['result'], COLORS['error']),
+    "unknown": ("Нужны данные", COLORS['side'], COLORS['muted']),
 }
 
 
@@ -91,7 +92,9 @@ class CharacteristicsScreen:
             values = (component.name, component.concentration or "—", component.role, f"{mark}\n{component.note}")
             for column, text in enumerate(values):
                 item = QTableWidgetItem(text)
+                item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
                 if column == 3:
+                    item.setData(int(Qt.ItemDataRole.UserRole)+1,(mark,component.category))
                     item.setBackground(QColor(background))
                     item.setForeground(QColor(foreground))
                 self.compositionTable.setItem(row, column, item)
@@ -99,7 +102,7 @@ class CharacteristicsScreen:
         result = f"Уникальных компонентов — {len(components)}"
         if repeated:
             result += f"\nПовторы — {', '.join(repeated)}"
-        self.componentCount.setText(result)
+        self.componentCount.setText(result.replace("\n", " · "))
         self.compositionNotice.show()
         if record:
             lines = [f"{item.name} [{item.concentration or 'доля не указана'}] — {item.role}. {item.note}" for item in components]
