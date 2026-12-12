@@ -4,7 +4,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from store_page import ALIEXPRESS_HOSTS, StorePageUnavailable, parse_browser_product, store_host
+from services.store_page import ALIEXPRESS_HOSTS, StorePageUnavailable, parse_browser_product, store_host
 
 
 BROWSER_ADDED_QUERY = {"market.yandex.ru": "do-waremd5", "ozon.ru": "sh"}

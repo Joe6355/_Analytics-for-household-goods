@@ -9,16 +9,16 @@ from PyQt6.QtCore import QSignalBlocker, QTimer, Qt
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QApplication, QBoxLayout, QLabel, QMainWindow, QMessageBox
 
-from account_client import AccountController
-from calculations import format_number
-from characteristics_screen import CharacteristicsScreen
-from dialogs import file_error_text
-from forecast_screen import ForecastScreen
-from lr5_Dsv_2_personal_account import PersonalAccountCSV
-from prices_screen import PricesScreen
-from presentation import Presentation
-from usage_screen import UsageScreen
-from workspace_state import DEFAULT_COMPARISON_NAME, Comparison, LocalWorkspace, UsageSamples, WorkspaceState
+from accounts.account_client import AccountController
+from core.calculations import format_number
+from screens.characteristics_screen import CharacteristicsScreen
+from gui.dialogs import file_error_text
+from screens.forecast_screen import ForecastScreen
+from accounts.lr5_Dsv_2_personal_account import PersonalAccountCSV
+from screens.prices_screen import PricesScreen
+from gui.presentation import Presentation
+from screens.usage_screen import UsageScreen
+from core.workspace_state import DEFAULT_COMPARISON_NAME, Comparison, LocalWorkspace, UsageSamples, WorkspaceState
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -36,7 +36,7 @@ SCREEN_ERRORS = {
 class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScreen, CharacteristicsScreen):
     def __init__(self, state_path=None):
         super().__init__()
-        uic.loadUi(str(PROJECT_DIR / "household_goods.ui"), self)
+        uic.loadUi(str(PROJECT_DIR / "ui" / "household_goods.ui"), self)
         self.local_workspace = LocalWorkspace(Path(state_path)) if state_path is not None else None
         self.workspace_state = WorkspaceState()
         self.workspace_save_timer = None

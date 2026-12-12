@@ -8,8 +8,8 @@ from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PyQt6.QtWidgets import QApplication
 
-from browser_loader import BrowserCardReader, resolve_product_address
-from store_page import (
+from services.browser_loader import BrowserCardReader, resolve_product_address
+from services.store_page import (
     BROWSER_STORE_HOSTS, SUPPORTED_STORE_HOSTS, BrowserPageRequired,
     is_store_card, parse_product_page, store_host,
 )

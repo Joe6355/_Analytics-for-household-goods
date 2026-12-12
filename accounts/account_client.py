@@ -9,10 +9,10 @@ from PyQt6.QtCore import QCoreApplication, QDateTime, QEvent, QObject, QRunnable
 from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QMenu, QTableWidgetItem, QVBoxLayout
 from PyQt6.QtGui import QKeySequence, QShortcut
 
-from account_storage import RequestError
-from account_files import FileAccountStorage
-from presentation import AuthDialog
-from theme import mark_error
+from accounts.account_storage import RequestError
+from accounts.account_files import FileAccountStorage
+from gui.presentation import AuthDialog
+from gui.theme import mark_error
 
 
 LOGGER = logging.getLogger(__name__)

@@ -109,3 +109,13 @@ QStatusBar { background: @chrome; color: @muted; border-top: 1px solid @line; fo
 QLineEdit#passwordInput QToolButton, QLineEdit#passwordConfirmInput QToolButton {
     min-height: 0; padding: 0; border: none; background: transparent;
 }
+
+QTableWidget#offersTable QHeaderView::section {
+    font-size: 12px; font-weight: 500; color: @action; padding: 8px 6px;
+}
+QTableWidget#offersTable QHeaderView::up-arrow,
+QTableWidget#offersTable QHeaderView::down-arrow {
+    subcontrol-position: center left; subcontrol-origin: padding;
+    left: 3px; width: 10px; height: 10px;
+}
+QLabel#offersHeading { font-size: 14px; }

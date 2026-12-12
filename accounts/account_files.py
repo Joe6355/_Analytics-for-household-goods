@@ -16,7 +16,7 @@ from pathlib import Path
 from time import time, time_ns
 from uuid import uuid4
 from PyQt6.QtCore import QIODevice, QLockFile, QSaveFile
-from account_storage import (
+from accounts.account_storage import (
     HISTORY_LIMIT,
     SESSION_SECONDS,
     RequestError,

@@ -33,7 +33,7 @@ class AccountCSVTests(unittest.TestCase):
         path = self.path / "history.csv"
         with path.open("w", encoding="utf-8-sig", newline="") as file:
             csv.writer(file, delimiter=";").writerows(rows)
-        with patch("lr5_Dsv_2_personal_account.QFileDialog.getOpenFileName", return_value=(str(path), "")):
+        with patch("accounts.lr5_Dsv_2_personal_account.QFileDialog.getOpenFileName", return_value=(str(path), "")):
             self.csv.load_button.click()
 
     def test_pending_server_reply_does_not_replace_csv_and_return_refreshes(self):
@@ -56,8 +56,8 @@ class AccountCSVTests(unittest.TestCase):
         self.account.show_history([{"created_at": "2026-11-20T10:00:00Z", "product": "Гель",
                                     "action": "Расчёт", "details": details}])
         path = self.path / "export.csv"
-        with patch("lr5_Dsv_2_personal_account.QFileDialog.getSaveFileName", return_value=(str(path), "")), \
-                patch("lr5_Dsv_2_personal_account.QMessageBox.information"):
+        with patch("accounts.lr5_Dsv_2_personal_account.QFileDialog.getSaveFileName", return_value=(str(path), "")), \
+                patch("accounts.lr5_Dsv_2_personal_account.QMessageBox.information"):
             self.csv.save_button.click()
         with path.open(encoding="utf-8-sig", newline="") as file:
             rows = list(csv.reader(file, delimiter=";"))
@@ -70,7 +70,7 @@ class AccountCSVTests(unittest.TestCase):
 
     def test_invalid_import_preserves_current_rows(self):
         self.account.show_history([{"product": "Гель"}])
-        with patch("lr5_Dsv_2_personal_account.QMessageBox.warning") as warning:
+        with patch("accounts.lr5_Dsv_2_personal_account.QMessageBox.warning") as warning:
             self.load([["Дата", "Товар", "Действие"], ["20.11.2026", "CSV"]])
         warning.assert_called_once()
         self.assertEqual(self.window.historyTable.item(0, 1).text(), "Гель")
@@ -81,8 +81,8 @@ class AccountCSVTests(unittest.TestCase):
         broken = self.path / "broken.csv"
         broken.write_text('Дата;Товар;Действие\n21.11.2026;Другой товар;"Расчёт', encoding="utf-8")
 
-        with patch("lr5_Dsv_2_personal_account.QFileDialog.getOpenFileName", return_value=(str(broken), "")), \
-                patch("lr5_Dsv_2_personal_account.QMessageBox.warning") as warning:
+        with patch("accounts.lr5_Dsv_2_personal_account.QFileDialog.getOpenFileName", return_value=(str(broken), "")), \
+                patch("accounts.lr5_Dsv_2_personal_account.QMessageBox.warning") as warning:
             self.csv.load_button.click()
         warning.assert_called_once()
         self.assertEqual(self.window.historyTable.rowCount(), 1)

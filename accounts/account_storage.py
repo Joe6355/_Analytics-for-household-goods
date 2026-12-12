@@ -9,7 +9,7 @@ from pathlib import Path
 from time import time
 
 
-DEFAULT_DATABASE = Path(__file__).resolve().parent / "data" / "accounts.sqlite3"
+DEFAULT_DATABASE = Path(__file__).resolve().parents[1] / "data" / "accounts.sqlite3"
 PASSWORD_ROUNDS = 600_000
 SESSION_SECONDS = 24 * 60 * 60
 HISTORY_LIMIT = 100

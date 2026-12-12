@@ -12,11 +12,11 @@ from PyQt6.QtCore import QSignalBlocker, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QFileDialog, QHeaderView, QInputDialog, QMenu, QMessageBox, QTableWidgetItem
 
-from calculations import format_number, read_number, read_package
-from dialogs import file_error_text
-from price_loader import PriceLoader
-from product_rating import decode_customer_rating
-from workspace_state import DEFAULT_COMPARISON_NAME, Comparison, Offer
+from core.calculations import format_number, read_number, read_package
+from gui.dialogs import file_error_text
+from services.price_loader import PriceLoader
+from core.product_rating import decode_customer_rating
+from core.workspace_state import DEFAULT_COMPARISON_NAME, Comparison, Offer
 
 
 def card_address(value):
@@ -73,7 +73,7 @@ class PricesScreen:
         header.sectionClicked.connect(lambda column: self.run_screen_action("Цены", self.sort_offers, column))
         self.offersTable.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.offersTable.verticalHeader().setMinimumSectionSize(34)
-        for column, width in enumerate((118, 86, 86, 110, 150), start=1):
+        for column, width in enumerate((118, 108, 86, 120, 150), start=1):
             self.offersTable.setColumnWidth(column, width)
         self.load_comparison_selector()
         self.presentation.sync_comparisons()
@@ -622,8 +622,8 @@ class PricesScreen:
         self.bestStoreValue.setText(", ".join(best_offers))
 
     def refresh_offer_markers(self):
-        from presentation import HINT_ROLE
-        from theme import COLORS
+        from gui.presentation import HINT_ROLE
+        from gui.theme import COLORS
         from PyQt6.QtGui import QColor, QFont
         best = self.offers[0].price_per_unit if len(self.offers) >= 2 else None
         offers = {o.offer_id:o for o in self.offers}

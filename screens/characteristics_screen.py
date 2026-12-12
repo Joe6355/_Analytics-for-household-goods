@@ -5,9 +5,9 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QHeaderView, QTableWidgetItem
 
-from calculations import average_usage, calculate_usage, format_number, format_quantity, read_measurements, read_package_amount
-from composition_analysis import analyze_components
-from theme import COLORS
+from core.calculations import average_usage, calculate_usage, format_number, format_quantity, read_measurements, read_package_amount
+from core.composition_analysis import analyze_components
+from gui.theme import COLORS
 
 
 COMPONENT_MARKS = {

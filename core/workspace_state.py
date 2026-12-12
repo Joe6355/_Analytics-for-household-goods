@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from PyQt6.QtCore import QIODevice, QLockFile, QSaveFile
 
-from product_rating import CustomerRating, decode_customer_rating
+from core.product_rating import CustomerRating, decode_customer_rating
 
 
 UNITS = {"мл", "г", "шт."}

@@ -5,7 +5,7 @@ from PyQt6.QtCore import QLineF, QPointF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QHeaderView
 
-from calculations import calculate_usage, format_number, format_quantity
+from core.calculations import calculate_usage, format_number, format_quantity
 
 
 FORECAST_GRAPH_DAYS = 30

@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from dialogs import file_error_text
+from gui.dialogs import file_error_text
 
 
 HEADERS = ["Дата", "Товар", "Действие"]

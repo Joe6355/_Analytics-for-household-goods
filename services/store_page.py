@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from product_rating import CustomerRating, aggregate_rating, browser_rating
+from core.product_rating import CustomerRating, aggregate_rating, browser_rating
 
 
 UNAVAILABLE = {"OutOfStock", "SoldOut", "Discontinued", "PreOrder", "PreSale", "BackOrder"}

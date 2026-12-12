@@ -11,8 +11,8 @@ from unittest.mock import patch
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QDialog, QLineEdit
-from account_files import FileAccountStorage
-from account_storage import AccountStorage, RequestError
+from accounts.account_files import FileAccountStorage
+from accounts.account_storage import AccountStorage, RequestError
 from main import HouseholdGoodsWindow
 
 PASSWORD='Пароль для проверки CSV 2026'
@@ -183,9 +183,9 @@ class RedesignInteractionTests(unittest.TestCase):
         self.assertEqual([a.text() for a in manager.menu.actions()],['Выйти из аккаунта'])
         self.assertEqual(self.account.token,'A'*43)
         bridge=self.window.accountButton.mapToGlobal(QPoint(10,31))
-        with patch('presentation.QCursor.pos',return_value=bridge):manager.close_if_outside()
+        with patch('gui.presentation.QCursor.pos',return_value=bridge):manager.close_if_outside()
         self.assertTrue(manager.menu.isVisible())
-        with patch('presentation.QCursor.pos',return_value=QPoint(-10000,-10000)):manager.close_if_outside()
+        with patch('gui.presentation.QCursor.pos',return_value=QPoint(-10000,-10000)):manager.close_if_outside()
         self.assertFalse(manager.menu.isVisible())
         with patch.object(self.account,'send'):
             manager.menu.actions()[0].trigger()
@@ -202,10 +202,10 @@ class RedesignInteractionTests(unittest.TestCase):
         self.account.show_history([{'id':i,'product':title,'action':'Прогноз','details':'совпадение' if i!=2 else 'нет'} for i,title in [(1,'Первый'),(2,'Скрытый'),(3,'Третий')]])
         w.historySearchInput.setText('совпадение');w.historyTable.selectRow(0);self.app.processEvents()
         index=w.historyTable.model().index(2,1);pos=w.historyTable.visualRect(index).center()
-        with patch('account_client.QMenu.exec',new=lambda menu,_pos:menu.actions()[0].trigger()),patch.object(self.account,'confirm_delete') as confirm:
+        with patch('accounts.account_client.QMenu.exec',new=lambda menu,_pos:menu.actions()[0].trigger()),patch.object(self.account,'confirm_delete') as confirm:
             self.account.show_history_menu(pos)
             self.assertEqual(confirm.call_args.args[0].entry_id,3)
-        with patch('account_client.QMenu.exec') as popup:
+        with patch('accounts.account_client.QMenu.exec') as popup:
             self.account.show_history_menu(QPoint(2,w.historyTable.viewport().height()-2))
             popup.assert_not_called()
 
@@ -235,7 +235,7 @@ class RedesignInteractionTests(unittest.TestCase):
 
     def test_long_store_expands_price_row(self):
         from decimal import Decimal
-        from workspace_state import Offer
+        from core.workspace_state import Offer
         w = self.window
         w.offers.append(Offer('МагазинБезПробелов' * 4, Decimal('500'), Decimal('100'), 'Гель'))
         w.update_offers_table()

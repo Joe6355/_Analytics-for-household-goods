@@ -34,8 +34,8 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 from PyQt6.QtWidgets import QToolButton, QWidget
-from calculations import format_number
-from theme import COLORS, ROOT, apply_theme, mark_error, set_role
+from core.calculations import format_number
+from gui.theme import COLORS, ROOT, apply_theme, mark_error, set_role
 HINT_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
 class ComparisonDelegate(QStyledItemDelegate):
@@ -421,7 +421,7 @@ class Presentation(QObject):
         for table in [window.historyTable, window.compositionTable, window.forecastTable]:
             table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         for col in range(window.offersTable.columnCount()):
-            window.offersTable.horizontalHeaderItem(col).setTextAlignment((Qt.AlignmentFlag.AlignRight if 2 <= col <= 4 else Qt.AlignmentFlag.AlignLeft) | Qt.AlignmentFlag.AlignVCenter)
+            window.offersTable.horizontalHeaderItem(col).setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         window.pricesTitle.setWordWrap(True)
         window.bestStoreValue.setWordWrap(True)
         window.productInput.textChanged.connect(lambda text: window.productInput.setToolTip('<qt>' + escape(text) + '</qt>' if text else ''))

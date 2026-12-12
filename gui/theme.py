@@ -2,9 +2,9 @@
 from pathlib import Path
 from PyQt6.QtGui import QFont, QFontDatabase
 from PyQt6.QtWidgets import QApplication
-from dialogs import RussianDialogs
+from gui.dialogs import RussianDialogs
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 COLORS = {
     'surface': '#F9F9FA', 'field': '#FFFFFF', 'side': '#EDECF1',
     'chrome': '#E8E6EC', 'ink': '#29282E', 'muted': '#67616F',

@@ -3867,37 +3867,37 @@
   <customwidget>
    <class>NumberedMeasurements</class>
    <extends>QTextEdit</extends>
-   <header>ui_widgets</header>
+   <header>gui.ui_widgets</header>
   </customwidget>
   <customwidget>
    <class>RemainingGraph</class>
    <extends>QLabel</extends>
-   <header>ui_widgets</header>
+   <header>gui.ui_widgets</header>
   </customwidget>
   <customwidget>
    <class>AccountButton</class>
    <extends>QPushButton</extends>
-   <header>ui_widgets</header>
+   <header>gui.ui_widgets</header>
   </customwidget>
   <customwidget>
    <class>ActiveStateStack</class>
    <extends>QWidget</extends>
-   <header>ui_widgets</header>
+   <header>gui.ui_widgets</header>
   </customwidget>
   <customwidget>
    <class>ChevronComboBox</class>
    <extends>QComboBox</extends>
-   <header>ui_widgets</header>
+   <header>gui.ui_widgets</header>
   </customwidget>
   <customwidget>
    <class>CompactSpinBox</class>
    <extends>QSpinBox</extends>
-   <header>ui_widgets</header>
+   <header>gui.ui_widgets</header>
   </customwidget>
   <customwidget>
    <class>DisclosureButton</class>
    <extends>QPushButton</extends>
-   <header>ui_widgets</header>
+   <header>gui.ui_widgets</header>
   </customwidget>
  </customwidgets>
  <resources />

@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from account_storage import DEFAULT_DATABASE, AccountStorage, RequestError
+from accounts.account_storage import DEFAULT_DATABASE, AccountStorage, RequestError
 
 
 DEFAULT_PORT = 8765

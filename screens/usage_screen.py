@@ -4,8 +4,8 @@ from fractions import Fraction
 
 from PyQt6.QtWidgets import QMessageBox
 
-from calculations import calculate_usage, format_number, format_quantity, validate_usage
-from workspace_state import UsageSamples
+from core.calculations import calculate_usage, format_number, format_quantity, validate_usage
+from core.workspace_state import UsageSamples
 
 
 LOGGER = logging.getLogger(__name__)

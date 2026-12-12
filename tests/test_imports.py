@@ -13,12 +13,12 @@ from PyQt6.QtCore import QUrl
 from PyQt6.QtNetwork import QNetworkReply
 from PyQt6.QtWidgets import QApplication
 
-from browser_loader import product_redirect_message, resolve_product_address
-from composition_analysis import analyze_components
-from product_rating import CustomerRating
+from services.browser_loader import product_redirect_message, resolve_product_address
+from core.composition_analysis import analyze_components
+from core.product_rating import CustomerRating
 from main import HouseholdGoodsWindow
-from price_loader import PriceLoader, read_saved_product
-from store_page import (
+from services.price_loader import PriceLoader, read_saved_product
+from services.store_page import (
     BrowserPageRequired, ProductPage, ProductUnavailable, StorePageUnavailable, find_package,
     is_store_card, parse_browser_product, parse_product_page,
 )

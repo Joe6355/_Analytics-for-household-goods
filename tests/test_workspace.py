@@ -13,9 +13,9 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from main import HouseholdGoodsWindow
-from product_rating import CustomerRating
-from store_page import ProductPage
-from workspace_state import LocalWorkspace, Offer
+from core.product_rating import CustomerRating
+from services.store_page import ProductPage
+from core.workspace_state import LocalWorkspace, Offer
 
 
 CARD_URL = "https://market.yandex.ru/card/gel/123456?do-waremd5=abc123"
@@ -36,7 +36,7 @@ class WorkspaceTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def new_comparison(self, window, name):
-        with patch("prices_screen.QInputDialog.getText", return_value=(name, True)):
+        with patch("screens.prices_screen.QInputDialog.getText", return_value=(name, True)):
             window.newComparisonButton.click()
 
     def offer_menu(self, window, row, command=None):
@@ -48,7 +48,7 @@ class WorkspaceTests(unittest.TestCase):
             actions.update({name: action.isEnabled() for name, action in items.items()})
             return items[command] if actions.get(command) else None
 
-        with patch("prices_screen.QMenu.exec", new=choose):
+        with patch("screens.prices_screen.QMenu.exec", new=choose):
             table.customContextMenuRequested.emit(table.visualItemRect(table.item(row, 1)).center())
         self.assertEqual(list(actions), ["Обновить цену", "Удалить предложение"])
         return actions
@@ -132,7 +132,7 @@ class WorkspaceTests(unittest.TestCase):
                 self.app.processEvents()
                 table.selectRow(0)
                 self.assertEqual(table.item(2, 1).text(), "А")
-                with patch("prices_screen.QMenu.exec") as popup:
+                with patch("screens.prices_screen.QMenu.exec") as popup:
                     empty = QPoint(5, table.viewport().height() - 2)
                     self.assertFalse(table.indexAt(empty).isValid())
                     table.customContextMenuRequested.emit(empty)
@@ -217,12 +217,12 @@ class WorkspaceTests(unittest.TestCase):
         window.offersTable.selectRow(0)
 
         rename = window.manageComparisonButton.menu().actions()[0]
-        with patch("prices_screen.QInputDialog.getText", return_value=("  Fairy Лимон   ", True)):
+        with patch("screens.prices_screen.QInputDialog.getText", return_value=("  Fairy Лимон   ", True)):
             rename.trigger()
         self.assertEqual(window.comparisonSelector.currentText(), "Fairy Лимон")
         self.assertEqual(window.offers[0].store, "Первый магазин")
         self.assertEqual(window.selected_offer_index(), 0)
-        with patch("prices_screen.QInputDialog.getText", return_value=("губки", True)):
+        with patch("screens.prices_screen.QInputDialog.getText", return_value=("губки", True)):
             rename.trigger()
         self.assertEqual(window.comparisonSelector.currentText(), "Fairy Лимон")
 
@@ -270,7 +270,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(order(), ["Первый", "Третий", "Второй"])
         header.sectionClicked.emit(3)
         self.assertEqual(order(), ["Второй", "Третий", "Первый"])
-        with patch("prices_screen.QDesktopServices.openUrl", return_value=True) as open_url:
+        with patch("screens.prices_screen.QDesktopServices.openUrl", return_value=True) as open_url:
             table.cellDoubleClicked.emit(0, 0)
             self.assertTrue(open_url.call_args.args[0].toString().endswith("#o600"))
         table.selectRow(0)

@@ -27,8 +27,8 @@ from PyQt6.QtWidgets import (
     QTextEdit,
     QWidget,
 )
-from calculations import format_quantity
-from theme import COLORS, ROOT
+from core.calculations import format_quantity
+from gui.theme import COLORS, ROOT
 
 def draw_chevron(painter, renderer, x, y, turn=1, size=12):
     painter.save()
