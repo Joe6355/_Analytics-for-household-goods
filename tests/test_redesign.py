@@ -362,7 +362,7 @@ class RedesignInteractionTests(unittest.TestCase):
         self.assertGreater(w.compositionTable.rowHeight(3), 100)
 
     def test_account_management_dialogs(self):
-        from PyQt6.QtWidgets import QMessageBox
+        from PyQt6.QtWidgets import QDialogButtonBox
         w = self.window
         w.sectionList.setCurrentRow(4)
         account = self.account
@@ -388,10 +388,19 @@ class RedesignInteractionTests(unittest.TestCase):
         issue.trigger()
         account.auth_dialog.passwordInput.setText(PASSWORD + '2')
         account.auth_dialog.submitButton.click()
-        self.wait(lambda: isinstance(self.app.activeModalWidget(), QMessageBox))
+        self.wait(lambda: account.auth_dialog is None and self.app.activeModalWidget() is not None)
+        self.assertEqual(self.app.activeModalWidget().windowTitle(), 'Код восстановления')
         box = self.app.activeModalWidget()
-        code = box.informativeText()
-        box.accept()
+        field = box.findChild(QLineEdit)
+        self.assertTrue(field.isReadOnly())
+        buttons = box.findChild(QDialogButtonBox)
+        copy_button = next(b for b in buttons.buttons() if b.text() == 'Скопировать код')
+        copy_button.click()
+        code = self.app.clipboard().text()
+        self.assertEqual(code, field.text())
+        self.assertEqual(copy_button.text(), 'Скопировано')
+        self.assertTrue(box.isVisible())
+        buttons.button(QDialogButtonBox.StandardButton.Close).click()
         account.sign_in_or_out()
         account.open_auth('login')
         account.auth_dialog.forgotButton.click()

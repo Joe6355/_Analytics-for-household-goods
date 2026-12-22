@@ -6,13 +6,16 @@ from functools import partial
 from html import escape
 
 from PyQt6.QtCore import QCoreApplication, QDateTime, QEvent, QObject, QRunnable, QSignalBlocker, QThreadPool, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QMenu, QMessageBox, QTableWidgetItem, QVBoxLayout
+from PyQt6.QtWidgets import (
+    QApplication, QDialog, QDialogButtonBox, QHeaderView, QLabel, QLineEdit,
+    QMenu, QTableWidgetItem, QVBoxLayout,
+)
 from PyQt6.QtGui import QKeySequence, QShortcut
 
 from accounts.account_storage import RequestError
 from accounts.account_files import FileAccountStorage
 from gui.presentation import AuthDialog
-from gui.theme import mark_error
+from gui.theme import mark_error, set_role
 
 
 LOGGER = logging.getLogger(__name__)
@@ -195,14 +198,7 @@ class AccountController(QObject):
         kind = dialog.kind
         dialog.accept()
         if kind == 'code':
-            box = QMessageBox(self.window)
-            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-            box.setWindowTitle('Код восстановления')
-            box.setText('Сохраните одноразовый код. Повторно посмотреть его нельзя.')
-            box.setInformativeText(data['code'])
-            box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
-                                        Qt.TextInteractionFlag.TextSelectableByKeyboard)
-            box.open()
+            self.show_recovery_code(data['code'])
             return
         self.token = None
         self.history_request += 1
@@ -214,6 +210,37 @@ class AccountController(QObject):
         else:
             self.open_auth('login')
             self.auth_dialog.accountStatus.setText('Пароль изменён. Войдите и получите новый код восстановления.')
+
+    def show_recovery_code(self, code):
+        dialog = QDialog(self.window)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.setWindowTitle('Код восстановления')
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(14)
+        hint = QLabel('Сохраните одноразовый код. Повторно посмотреть его нельзя.')
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        field = QLineEdit(code)
+        field.setReadOnly(True)
+        field.setAccessibleName('Код восстановления')
+        field.setMinimumWidth(max(330, field.fontMetrics().horizontalAdvance(code) + 40))
+        layout.addWidget(field)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        copy_button = buttons.addButton('Скопировать код', QDialogButtonBox.ButtonRole.ActionRole)
+        set_role(copy_button, 'primary')
+
+        def copy_code():
+            clipboard = QApplication.clipboard()
+            clipboard.setText(code)
+            copy_button.setText('Скопировано' if clipboard.text() == code else 'Повторить копирование')
+
+        copy_button.clicked.connect(copy_code)
+        layout.addWidget(buttons)
+        dialog.open()
+        field.setFocus()
+        field.selectAll()
 
     def finish_authentication(self, generation, dialog, _status, data, error):
         token = data.get('token')
