@@ -184,6 +184,8 @@ class RedesignInteractionTests(unittest.TestCase):
     def test_guest_auth_visibility_and_independent_password_controls(self):
         self.window.sectionList.setCurrentRow(4)
         self.assertFalse(self.window.accountButton.isEnabled())
+        self.window.presentation.account_menu.open_menu()
+        self.assertFalse(self.window.presentation.account_menu.menu.isVisible())
         self.assertFalse(self.window.accountSignedInPage.isVisible())
         self.assertTrue(self.window.accountGuestPage.isVisible())
         self.assertFalse(self.window.guestIllustration.pixmap().isNull())
@@ -243,9 +245,12 @@ class RedesignInteractionTests(unittest.TestCase):
         from PyQt6.QtCore import QPoint
         self.account.token='A'*43;self.account.show_session()
         manager=self.window.presentation.account_menu
-        manager.open_menu()
+        self.window.accountButton.click()
         self.assertTrue(manager.menu.isVisible())
-        self.assertEqual([a.text() for a in manager.menu.actions()],['Выйти из аккаунта'])
+        self.assertEqual([a.text() for a in manager.menu.actions()], [
+            'Сменить пароль', 'Код восстановления', 'Удалить аккаунт', 'Выйти из аккаунта',
+        ])
+        self.assertTrue(all(a.icon().isNull() and not a.isSeparator() for a in manager.menu.actions()))
         self.assertEqual(self.account.token,'A'*43)
         bridge=self.window.accountButton.mapToGlobal(QPoint(10,31))
         with patch('gui.presentation.QCursor.pos',return_value=bridge):manager.close_if_outside()
@@ -253,7 +258,7 @@ class RedesignInteractionTests(unittest.TestCase):
         with patch('gui.presentation.QCursor.pos',return_value=QPoint(-10000,-10000)):manager.close_if_outside()
         self.assertFalse(manager.menu.isVisible())
         with patch.object(self.account,'send'):
-            manager.menu.actions()[0].trigger()
+            manager.menu.actions()[-1].trigger()
         self.assertIsNone(self.account.token)
         self.assertFalse(self.window.accountButton.isEnabled())
 
@@ -317,7 +322,7 @@ class RedesignInteractionTests(unittest.TestCase):
             self.assertEqual(w.forecastPageScroll.horizontalScrollBar().maximum(), 0)
         self.assertGreater(w.forecastGraphPreview.height(), 220)
 
-    def test_forecast_bounds_axis_and_partial_use(self):
+    def test_forecast_bounds_axis_and_excessive_measurement(self):
         from PyQt6.QtGui import QFontMetrics
         w = self.window
         w.sectionList.setCurrentRow(2)
@@ -325,7 +330,7 @@ class RedesignInteractionTests(unittest.TestCase):
         w.packagePriceInput.setText('200')
         w.frequencyPeriod.setCurrentText('в год')
         w.frequencyInput.setValue(365)
-        w.packageInput.setText('100000,25')
+        w.packageInput.setText('100000')
         w.measurementsInput.setPlainText('10000\n20000')
         w.show_forecast(record=False)
         self.assertIn('5–10 дн.', w.forecastDurationCaption.text())
@@ -336,9 +341,8 @@ class RedesignInteractionTests(unittest.TestCase):
         w.packageInput.setText('100')
         w.measurementsInput.setPlainText('150')
         w.show_forecast(record=False)
-        self.assertEqual(graph.remaining, [100] + [0] * 30)
-        self.assertEqual(w.durationValue.text(), '0 дн.')
-        self.assertIn('не хватит', w.forecastDurationCaption.text())
+        self.assertIn('не должен превышать', w.forecastHint.text())
+        self.assertEqual(w.durationValue.text(), '—')
         w.measurementsInput.setPlainText('40')
         w.show_forecast(record=False)
         self.assertEqual(graph.remaining[:5], [100, 60, 20, 0, 0])
@@ -373,8 +377,9 @@ class RedesignInteractionTests(unittest.TestCase):
         d.passwordConfirmInput.setText(PASSWORD)
         d.submitButton.click()
         self.wait(lambda: account.token is not None)
-        self.assertTrue(w.manageAccountButton.isVisible())
-        change, issue, delete = w.manageAccountButton.menu().actions()
+        self.assertTrue(w.accountButton.isEnabled())
+        self.assertFalse(hasattr(w, "manageAccountButton"))
+        change, issue, delete, logout = w.presentation.account_menu.menu.actions()
         change.trigger()
         d = account.auth_dialog
         d.extraInput.setText(PASSWORD)
@@ -401,7 +406,7 @@ class RedesignInteractionTests(unittest.TestCase):
         self.assertEqual(copy_button.text(), 'Скопировано')
         self.assertTrue(box.isVisible())
         buttons.button(QDialogButtonBox.StandardButton.Close).click()
-        account.sign_in_or_out()
+        logout.trigger()
         account.open_auth('login')
         account.auth_dialog.forgotButton.click()
         d = account.auth_dialog
@@ -420,5 +425,6 @@ class RedesignInteractionTests(unittest.TestCase):
         account.auth_dialog.passwordInput.setText(PASSWORD)
         account.auth_dialog.submitButton.click()
         self.wait(lambda: account.token is None)
-        self.assertFalse(w.manageAccountButton.isVisible())
+        self.assertFalse(w.accountButton.isEnabled())
+        self.assertFalse(w.presentation.account_menu.menu.isEnabled())
         self.assertEqual(account.storage.read('accounts'), [])

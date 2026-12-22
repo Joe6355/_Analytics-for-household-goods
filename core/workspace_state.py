@@ -1,17 +1,21 @@
+import csv
 import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+from pathlib import Path
 from uuid import uuid4
 
 from PyQt6.QtCore import QIODevice, QLockFile, QSaveFile
 
+from core.calculations import calculate_usage, read_measurements, read_package
 from core.product_rating import CustomerRating, decode_customer_rating
 
 
 UNITS = {"мл", "г", "шт."}
-DEFAULT_COMPARISON_NAME = "Основное сравнение"
+DEFAULT_COMPARISON_NAME = "Новое сравнение"
+DEFAULT_NAMES = {DEFAULT_COMPARISON_NAME, "Основное сравнение"}
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,23 @@ class UsageSamples:
     measurements: str = ""
     tests: int = 0
     successes: int = 0
+    product: str = ""
+    # Черновик замеров может отличаться от последнего успешного расчёта.
+    calculated_measurements: str = ""
+    # Для чтения старых черновиков. Фасовка и цена теперь всегда берутся из предложения.
+    amount_override: str = ""
+    price_override: str = ""
+
+    def cost_per_use(self, offer, unit):
+        if not self.calculated_measurements:
+            return None
+        try:
+            amount, price = read_package(format(offer.amount, "f"), format(offer.price, "f"), unit)
+            samples = read_measurements(self.calculated_measurements, unit, amount)
+        except ValueError:
+            # Старые замеры могли относиться к вручную увеличенной упаковке.
+            return None
+        return calculate_usage(amount, price, samples)[1]
 
 
 @dataclass
@@ -52,6 +73,30 @@ class WorkspaceState:
     comparisons: list[Comparison] = field(default_factory=lambda: [Comparison(DEFAULT_COMPARISON_NAME)])
     active: int = 0
     draft: dict[str, str | int | None] = field(default_factory=dict)
+
+
+def initial_workspace():
+    path = Path(__file__).resolve().parents[1] / "assets" / "demo_offers.csv"
+    demo = Comparison("Демонстрационный список")
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter=";"):
+            amount, price = read_package(row["amount"], row["price"], demo.unit)
+            rating = None
+            if row["score"]:
+                rating = CustomerRating(
+                    score=Decimal(row["score"]),
+                    rating_count=int(row["rating_count"]) if row["rating_count"] else None,
+                    review_count=int(row["review_count"]) if row["review_count"] else None,
+                )
+            demo.offers.append(Offer(
+                store=row["store"], amount=amount, price=price, product=row["product"],
+                price_note=row["price_note"], composition=row["composition"],
+                card_url=row["card_url"], rating=rating,
+            ))
+    demo.offers.sort(key=lambda offer: offer.price_per_unit)
+    state = WorkspaceState()
+    state.comparisons.append(demo)
+    return state
 
 
 def decode_state(data):
@@ -84,13 +129,19 @@ def decode_state(data):
                     datetime.fromisoformat(offer.loaded_at)
                 comparison.offers.append(offer)
             comparison.offers.sort(key=lambda offer: offer.price_per_unit)
-            for unit, fields in value.get("usage_samples", {}).items():
+            by_id = {offer.offer_id: offer for offer in comparison.offers}
+            for key, fields in value.get("usage_samples", {}).items():
                 samples = UsageSamples(**fields)
-                if (unit not in UNITS or not isinstance(samples.measurements, str)
+                if ((key not in by_id and key not in UNITS) or not all(isinstance(text, str) for text in (
+                        samples.measurements, samples.product, samples.calculated_measurements,
+                        samples.price_override, samples.amount_override))
                         or type(samples.tests) is not int or type(samples.successes) is not int
                         or samples.tests < 0 or samples.successes < 0):
                     raise ValueError("Неверные замеры или данные испытаний в списке сравнения.")
-                comparison.usage_samples[unit] = samples
+                # Раньше замеры были общими для единицы. Не размножаем их по товарам.
+                if "calculated_measurements" not in fields and key == comparison.unit and len(by_id) == 1:
+                    key = comparison.offers[0].offer_id
+                comparison.usage_samples[key] = samples
             comparisons.append(comparison)
 
         active = payload["active"]
@@ -118,7 +169,7 @@ class LocalWorkspace:
         self.original = self.read()
         self.recovery_backup = None
         if self.original is None:
-            return WorkspaceState()
+            return initial_workspace()
         try:
             return decode_state(self.original)
         except ValueError:

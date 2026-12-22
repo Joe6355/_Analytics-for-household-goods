@@ -13,42 +13,49 @@ def read_number(text, error_message):
     return Decimal(text.replace(",", "."))
 
 
+VALUE_ERROR = "Введите значение от 0,01 до 100 000"
+PIECES_ERROR = "Введите целое число от 1 до 10 000"
+
+
+def read_quantity(text, unit=""):
+    pieces = unit == "шт."
+    message = PIECES_ERROR if pieces else VALUE_ERROR
+    value = read_number(text, message)
+    if pieces:
+        if not 1 <= value <= 10_000 or value != value.to_integral_value():
+            raise ValueError(message)
+    elif not Decimal("0.01") <= value <= 100_000:
+        raise ValueError(message)
+    return value
+
+
 def read_package_amount(text):
-    amount = read_number(text, "Введите количество в упаковке числом.")
-    if amount <= 0:
-        raise ValueError("Количество в упаковке должно быть больше нуля.")
-    return amount
+    return read_quantity(text)
 
 
-def read_package(amount, price):
-    package_amount = read_package_amount(amount)
-    price_error = "Введите цену числом от нуля и выше."
-    package_price = read_number(price, price_error)
-    if package_price < 0:
-        raise ValueError(price_error)
-    return package_amount, package_price
+def read_package(amount, price, unit=""):
+    return read_quantity(amount, unit), read_quantity(price)
 
 
-def read_measurements(measurements):
+def read_measurements(measurements, unit="", package_amount=None):
     samples = []
-    for line_number, line in enumerate(measurements.splitlines(), start=1):
+    for line in measurements.splitlines():
         if line.strip():
-            sample_error = f"Замер в строке {line_number} должен быть числом больше нуля."
-            sample = read_number(line, sample_error)
-            if sample <= 0:
-                raise ValueError(sample_error)
+            sample = read_quantity(line, unit)
+            if package_amount is not None and sample > package_amount:
+                raise ValueError("Расход за одно применение не должен превышать количество в упаковке.")
             samples.append(sample)
     if not samples:
         raise ValueError("Добавьте хотя бы один замер расхода.")
     return samples
 
 
-def validate_usage(product, amount, price, measurements):
+def validate_usage(product, amount, price, measurements, unit=""):
     if not product.strip():
         raise ValueError("Введите название товара.")
 
-    package_amount, package_price = read_package(amount, price)
-    return package_amount, package_price, read_measurements(measurements)
+    package_amount, package_price = read_package(amount, price, unit)
+    return package_amount, package_price, read_measurements(measurements, unit, package_amount)
 
 
 def average_usage(samples):

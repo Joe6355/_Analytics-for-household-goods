@@ -261,6 +261,7 @@ class AuthDialog(QDialog):
         if self.extraInput:
             self.secret_fields.append(self.extraInput)
         for field in self.secret_fields:
+            field.setProperty("secret", True)
             action = field.addAction(QIcon(str(ROOT / 'assets/icons/eye.svg')), QLineEdit.ActionPosition.TrailingPosition)
             action.setText('Показать пароль')
             action.setToolTip('Показать пароль')
@@ -361,6 +362,12 @@ class AccountMenu(QObject):
         self.menu = QMenu(window)
         self.menu.setObjectName('accountMenu')
         self.menu.setMinimumWidth(208)
+        for label, kind in (('Сменить пароль', 'change'), ('Код восстановления', 'code'),
+                            ('Удалить аккаунт', 'delete')):
+            action = self.menu.addAction(label)
+            action.triggered.connect(
+                lambda _checked=False, k=kind: window.run_screen_action('Личный кабинет', window.account.open_auth, k)
+            )
         action = self.menu.addAction('Выйти из аккаунта')
         action.triggered.connect(lambda: window.run_screen_action('Личный кабинет', window.account.sign_in_or_out))
         self.timer = QTimer(self)
@@ -446,11 +453,23 @@ class Presentation(QObject):
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(lambda: self.comparison_menu(None))
             self.comparison_shortcuts.append(shortcut)
-        window.comparisonList.setToolTip('Выберите сравнение. ПКМ или Shift+F10 — переименовать или удалить.')
+        window.comparisonList.setToolTip('Нажмите правую кнопку мыши, чтобы переименовать или удалить список.')
         window.newComparisonButton.setToolTip('Новое сравнение')
         window.newComparisonButton.setAccessibleName('Новое сравнение')
         window.offersTable.setItemDelegate(OfferDelegate(window.offersTable))
         window.offersTable.setMouseTracking(True)
+        self.offer_hint = QLabel(
+            '<b>Добавьте первое предложение</b><br>'
+            'Вставьте ссылку на товар или добавьте его вручную.',
+            window.offersTable.viewport(),
+        )
+        hint_layout = QVBoxLayout(window.offersTable.viewport())
+        hint_layout.setContentsMargins(8, 0, 8, 0)
+        hint_layout.addWidget(self.offer_hint)
+        self.offer_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.offer_hint.setWordWrap(True)
+        self.offer_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        set_role(self.offer_hint, 'muted')
         window.historyTable.setMouseTracking(True)
         window.historyTable.setTextElideMode(Qt.TextElideMode.ElideNone)
         window.compositionTable.setTextElideMode(Qt.TextElideMode.ElideNone)
@@ -526,6 +545,9 @@ class Presentation(QObject):
         table.resizeRowsToContents()
         w.historyTable.resizeRowsToContents()
 
+    def show_offer_hint(self):
+        self.offer_hint.setVisible(not self.window.offers)
+
     def sync_comparisons(self):
         w = self.window
         with QSignalBlocker(w.comparisonList):
@@ -535,7 +557,7 @@ class Presentation(QObject):
                 noun = 'предложений' if 11 <= count % 100 <= 14 else 'предложение' if count % 10 == 1 else 'предложения' if 2 <= count % 10 <= 4 else 'предложений'
                 item = QListWidgetItem(c.name)
                 item.setData(HINT_ROLE, f'{count} {noun} · {c.unit}')
-                item.setToolTip(c.name)
+                item.setToolTip(w.comparisonList.toolTip())
                 w.comparisonList.addItem(item)
             w.comparisonList.setCurrentRow(w.workspace_state.active)
         w.pricesTitle.setText(w.comparison.name)
@@ -567,7 +589,9 @@ class Presentation(QObject):
             dialog.setWindowTitle(title)
             dialog.deleteTitle.setText(title)
         if question:
+            dialog.deleteMessage.setTextFormat(Qt.TextFormat.PlainText)
             dialog.deleteMessage.setText(question)
+        dialog.deleteTarget.setVisible(bool(target))
         dialog.deleteTarget.setTextFormat(Qt.TextFormat.PlainText)
         dialog.deleteTarget.setText(target)
         dialog.cancelDeleteButton.setDefault(True)
@@ -643,6 +667,4 @@ class Presentation(QObject):
             w.usageResults.setMinimumHeight(0)
             w.historyArea.setMinimumHeight(0)
             w.historyDetailArea.setMinimumHeight(0)
-        if hasattr(w, 'price_sort_column'):
-            w.resize_price_table(w.pricesPageScroll.viewport().width() - 40)
         self.resize_tables()

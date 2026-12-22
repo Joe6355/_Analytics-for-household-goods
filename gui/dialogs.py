@@ -4,7 +4,51 @@ import errno
 import json
 
 from PyQt6.QtCore import QEvent, QLibraryInfo, QObject, Qt, QTranslator
-from PyQt6.QtWidgets import QDialogButtonBox, QFileDialog, QMessageBox
+from PyQt6.QtWidgets import (
+    QAbstractSpinBox, QApplication, QDialogButtonBox, QFileDialog, QLineEdit,
+    QMenu, QMessageBox, QPlainTextEdit, QTextEdit, QWidget,
+)
+
+
+def text_menu(field):
+    menu = QMenu(field)
+    if isinstance(field, QLineEdit):
+        selected = field.hasSelectedText()
+        can_copy = field.echoMode() == QLineEdit.EchoMode.Normal and not field.property("secret")
+        has_text = bool(field.text())
+        can_paste = not field.isReadOnly() and bool(QApplication.clipboard().text())
+    else:
+        selected = field.textCursor().hasSelection()
+        can_copy = True
+        has_text = not field.document().isEmpty()
+        can_paste = not field.isReadOnly() and field.canPaste()
+
+    def add(label, callback, enabled):
+        action = menu.addAction(label)
+        action.setEnabled(enabled)
+        action.triggered.connect(callback)
+
+    add("Копировать", field.copy, selected and can_copy)
+    if not field.isReadOnly():
+        add("Вставить", field.paste, can_paste)
+        add("Вырезать", field.cut, selected and can_copy)
+    add("Выделить всё", field.selectAll, has_text)
+    return menu
+
+
+def show_text_menu(widget, event):
+    # У многострочных редакторов событие сначала приходит на viewport.
+    if isinstance(widget, QWidget) and isinstance(widget.parentWidget(), (QTextEdit, QPlainTextEdit)):
+        if widget is widget.parentWidget().viewport():
+            widget = widget.parentWidget()
+    if isinstance(widget, QAbstractSpinBox):
+        widget = widget.findChild(QLineEdit)
+    if not isinstance(widget, (QLineEdit, QPlainTextEdit, QTextEdit)) or not widget.isEnabled():
+        return False
+    menu = text_menu(widget)
+    menu.aboutToHide.connect(menu.deleteLater)
+    menu.popup(event.globalPos())
+    return True
 
 
 class RussianDialogs(QObject):
@@ -20,6 +64,8 @@ class RussianDialogs(QObject):
         app.installEventFilter(self)
 
     def eventFilter(self, widget, event):
+        if event.type() == QEvent.Type.ContextMenu:
+            return show_text_menu(widget, event)
         if event.type() != QEvent.Type.Show:
             return False
         if isinstance(widget, QFileDialog):

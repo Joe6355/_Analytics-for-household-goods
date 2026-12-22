@@ -69,7 +69,10 @@ class ChevronComboBox(QComboBox):
         else:
             super().paintEvent(event)
             p = QPainter(self)
-        p.fillRect(QRect(self.width() - 27, 2, 25, self.height() - 4), QColor(COLORS['field' if self.isEnabled() else 'disabled']))
+        background = 'field' if self.isEnabled() else 'disabled'
+        if not self.isEnabled() and self.objectName() == 'packageUnit':
+            background = 'surface'
+        p.fillRect(QRect(self.width() - 27, 2, 25, self.height() - 4), QColor(COLORS[background]))
         if not self.isEnabled():
             p.setOpacity(0.5)
         draw_chevron(p, self.arrow, self.width() - 15, self.height() / 2)

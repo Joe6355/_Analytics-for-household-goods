@@ -1,5 +1,6 @@
 import logging
 import sys
+from dataclasses import replace
 from fractions import Fraction
 from html import escape
 from pathlib import Path
@@ -18,7 +19,7 @@ from accounts.lr5_Dsv_2_personal_account import PersonalAccountCSV
 from screens.prices_screen import PricesScreen
 from gui.presentation import Presentation
 from screens.usage_screen import UsageScreen
-from core.workspace_state import DEFAULT_COMPARISON_NAME, Comparison, LocalWorkspace, UsageSamples, WorkspaceState
+from core.workspace_state import LocalWorkspace, UsageSamples, WorkspaceState, initial_workspace
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -38,10 +39,9 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
         super().__init__()
         uic.loadUi(str(PROJECT_DIR / "ui" / "household_goods.ui"), self)
         self.local_workspace = LocalWorkspace(Path(state_path)) if state_path is not None else None
-        self.workspace_state = WorkspaceState()
+        self.workspace_state = WorkspaceState() if self.local_workspace else initial_workspace()
         self.workspace_save_timer = None
         self.workspace_notice = None
-        self.usage_context: tuple[Comparison, str] | None = None
         self.selected_offer_id = None
         self.offer_choices = {}
         self.offer_selectors = (self.usageOfferSelector, self.forecastOfferSelector, self.characteristicsOfferSelector)
@@ -118,8 +118,11 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
             for comparison in self.workspace_state.comparisons
             for offer in comparison.offers
         }
-        if self.selected_offer_id not in self.offer_choices:
+        if self.selected_offer_id is not None and self.selected_offer_id not in self.offer_choices:
             self.selected_offer_id = None
+            self.set_usage_samples(UsageSamples())
+            self.clear_usage_result()
+            self.clear_forecast()
 
         for selector in self.offer_selectors:
             with QSignalBlocker(selector):
@@ -136,6 +139,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
         self.update_offer_selector_selection()
 
     def update_offer_selector_selection(self):
+        self.sync_usage_offer()
         for selector in self.offer_selectors:
             index = selector.findData(self.selected_offer_id) if self.selected_offer_id else 0
             with QSignalBlocker(selector):
@@ -156,7 +160,6 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
 
     def detach_offer(self):
         self.remember_usage_samples()
-        self.usage_context = None
         self.selected_offer_id = None
         self.update_offer_selector_selection()
         self.schedule_workspace_save()
@@ -219,29 +222,29 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
         saved = self.workspace_state.draft
         self.apply_draft_values(saved)
         offer_id = saved.get("offer_id")
-        if isinstance(offer_id, str) and offer_id in self.offer_choices:
-            self.selected_offer_id = offer_id
-
-        comparisons = self.workspace_state.comparisons
-        unit = self.packageUnit.currentText()
-        index = saved.get("comparison")
-        if type(index) is int and 0 <= index < len(comparisons):
-            self.usage_context = (comparisons[index], unit)
-        elif "comparison" not in saved and (name := str(saved.get("product", "")).strip().casefold()):
-            # Старый черновик связываем со списком, только когда совпадение однозначно.
-            matches = [
-                comparison for comparison in comparisons
-                if comparison.unit == unit and any(offer.product.casefold() == name for offer in comparison.offers)
-            ]
+        if "offer_id" not in saved and "comparison" not in saved:
+            # Старый черновик без ID можно связать только с одним явно совпавшим товаром.
+            name = self.productInput.text().strip().casefold()
+            matches = [key for key, (group, item) in self.offer_choices.items()
+                       if name and group.unit == self.packageUnit.currentText() and item.product.casefold() == name]
             if len(matches) == 1:
-                self.usage_context = (matches[0], unit)
+                offer_id = matches[0]
+        if isinstance(offer_id, str) and offer_id in self.offer_choices:
+            comparison, _ = self.offer_choices[offer_id]
+            if comparison.unit == self.packageUnit.currentText():
+                self.selected_offer_id = offer_id
+                self.remember_usage_samples()
 
-    def remember_usage_samples(self):
-        if self.usage_context is None:
+    def remember_usage_samples(self, *, calculated=False):
+        if self.selected_offer_id not in self.offer_choices:
             return
-        comparison, unit = self.usage_context
-        comparison.usage_samples[unit] = UsageSamples(
-            self.measurementsInput.toPlainText(), self.testCountInput.value(), self.successCountInput.value(),
+        comparison, offer = self.offer_choices[self.selected_offer_id]
+        previous = comparison.usage_samples.get(offer.offer_id, UsageSamples())
+        measurements = self.measurementsInput.toPlainText()
+        comparison.usage_samples[offer.offer_id] = replace(
+            previous, measurements=measurements, tests=self.testCountInput.value(),
+            successes=self.successCountInput.value(),
+            calculated_measurements=measurements if calculated else previous.calculated_measurements,
         )
 
     def set_usage_samples(self, samples):
@@ -262,7 +265,7 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
     def save_workspace(self):
         self.remember_usage_samples()
         self.workspace_state.draft = self.draft_values()
-        comparison = self.usage_context[0] if self.usage_context is not None else None
+        comparison = self.offer_choices[self.selected_offer_id][0] if self.selected_offer_id else None
         self.workspace_state.draft.update(
             comparison=next((i for i, item in enumerate(self.workspace_state.comparisons) if item is comparison), None),
             offer_id=self.selected_offer_id,
@@ -310,41 +313,20 @@ class HouseholdGoodsWindow(QMainWindow, PricesScreen, UsageScreen, ForecastScree
         self.account.record(action, self.productInput.text(), details, snapshot=self.draft_values())
 
     def apply_offer(self, comparison, offer):
-        unit = comparison.unit
-        same_list = self.usage_context is not None and self.usage_context[0] is comparison
-        current_product = self.productInput.text().strip()
-        product = offer.product or (current_product if same_list else "")
-        if not product and comparison.name != DEFAULT_COMPARISON_NAME:
-            product = comparison.name
-        same_title = product.casefold() == current_product.casefold()
+        same_offer = self.selected_offer_id == offer.offer_id
         self.remember_usage_samples()
-        samples = comparison.usage_samples.get(unit)
-        same_context = same_list and self.usage_context[1] == unit
-        keep_manual_samples = (
-            self.usage_context is None and bool(product) and same_title
-            and unit == self.packageUnit.currentText() and samples is None
-        )
-        if not (same_context or keep_manual_samples):
-            self.set_usage_samples(samples or UsageSamples())
+        samples = comparison.usage_samples.get(offer.offer_id, UsageSamples())
+        self.set_usage_samples(samples)
 
         current_composition = self.compositionInput.toPlainText()
         can_replace_composition = not current_composition.strip() or current_composition == self.imported_composition
-        if not same_title or not same_list or can_replace_composition:
+        if not same_offer or can_replace_composition:
             self.compositionInput.setPlainText(offer.composition)
             self.imported_composition = offer.composition
         self.compositionInput.setPlaceholderText("В карточке состава нет. Вставьте его с этикетки.")
 
-        self.productInput.setText(product)
-        with QSignalBlocker(self.packageUnit):
-            self.packageUnit.setCurrentText(unit)
-        self.packageInput.setText(format(offer.amount, "f").replace(".", ","))
-        self.packagePriceInput.setText(format(offer.price, "f").replace(".", ","))
-        self.set_usage_price_note(offer.price_note)
-        self.set_usage_unit(unit)
         self.clear_forecast()
-        self.usage_context = (comparison, unit)
         self.selected_offer_id = offer.offer_id
-        self.refresh_offer_markers()
         self.update_offer_selector_selection()
         self.update_characteristics_package()
         self.analyze_composition(record=False, show_empty=False)

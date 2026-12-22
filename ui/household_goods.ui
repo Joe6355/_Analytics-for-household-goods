@@ -697,9 +697,6 @@
               <attribute name="verticalHeaderDefaultSectionSize">
                <number>34</number>
               </attribute>
-              <row />
-              <row />
-              <row />
               <column>
                <property name="text">
                 <string>Товар</string>
@@ -742,111 +739,14 @@
               </column>
               <column>
                <property name="text">
+                <string>За применение, ₽</string>
+               </property>
+              </column>
+              <column>
+               <property name="text">
                 <string>Дата и условия</string>
                </property>
               </column>
-              <item row="0" column="0">
-               <property name="text">
-                <string>Гель для посуды</string>
-               </property>
-              </item>
-              <item row="0" column="1">
-               <property name="text">
-                <string>Хозмаркет</string>
-               </property>
-              </item>
-              <item row="0" column="2">
-               <property name="text">
-                <string>750 мл</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="0" column="3">
-               <property name="text">
-                <string>459,00</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="0" column="4">
-               <property name="text">
-                <string>61,20</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="1" column="0">
-               <property name="text">
-                <string>Гель для посуды</string>
-               </property>
-              </item>
-              <item row="1" column="1">
-               <property name="text">
-                <string>Супермаркет</string>
-               </property>
-              </item>
-              <item row="1" column="2">
-               <property name="text">
-                <string>500 мл</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="1" column="3">
-               <property name="text">
-                <string>319,00</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="1" column="4">
-               <property name="text">
-                <string>63,80</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="2" column="0">
-               <property name="text">
-                <string>Гель для посуды</string>
-               </property>
-              </item>
-              <item row="2" column="1">
-               <property name="text">
-                <string>У дома</string>
-               </property>
-              </item>
-              <item row="2" column="2">
-               <property name="text">
-                <string>500 мл</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="2" column="3">
-               <property name="text">
-                <string>349,00</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
-              <item row="2" column="4">
-               <property name="text">
-                <string>69,80</string>
-               </property>
-               <property name="textAlignment">
-                <set>AlignTrailing|AlignVCenter</set>
-               </property>
-              </item>
               <property name="showGrid">
                <bool>true</bool>
               </property>
@@ -3136,25 +3036,14 @@
              <number>20</number>
             </property>
             <item>
-             <layout class="QHBoxLayout" name="accountHeader" stretch="1,0">
-              <item>
-               <widget class="QLabel" name="accountTitle">
-                <property name="text">
-                 <string>Личный кабинет</string>
-                </property>
-                <property name="role" stdset="0">
-                 <string>pageTitle</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <widget class="QPushButton" name="manageAccountButton">
-                <property name="text">
-                 <string>Управление аккаунтом</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
+             <widget class="QLabel" name="accountTitle">
+              <property name="text">
+               <string>Личный кабинет</string>
+              </property>
+              <property name="role" stdset="0">
+               <string>pageTitle</string>
+              </property>
+             </widget>
             </item>
             <item>
              <widget class="ActiveStateStack" name="accountStateStack">

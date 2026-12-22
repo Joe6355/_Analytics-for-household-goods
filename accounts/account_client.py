@@ -76,11 +76,6 @@ class AccountController(QObject):
         window.historyHint.setTextFormat(Qt.TextFormat.PlainText)
         window.openLoginButton.clicked.connect(lambda: self.open_auth('login'))
         window.openRegisterButton.clicked.connect(lambda: self.open_auth('register'))
-        menu = QMenu(window.manageAccountButton)
-        for title, kind in [('Сменить пароль', 'change'), ('Код восстановления', 'code'),
-                            ('Удалить аккаунт', 'delete')]:
-            menu.addAction(title).triggered.connect(lambda _checked=False, k=kind: self.open_auth(k))
-        window.manageAccountButton.setMenu(menu)
         table = window.historyTable
         table.horizontalHeader().setStretchLastSection(False)
         table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -256,7 +251,7 @@ class AccountController(QObject):
         self.token = token
         self.email = email
         if dialog.kind == 'register':
-            self.window.statusBar().showMessage('Получите код восстановления в меню «Управление аккаунтом».', 12000)
+            self.window.statusBar().showMessage('Нажмите на значок пользователя вверху справа и выберите «Код восстановления».', 12000)
         dialog.accept()
         self.show_session()
         self.refresh_history()
@@ -278,7 +273,7 @@ class AccountController(QObject):
         window = self.window
         signed = self.token is not None
         window.accountStateStack.setCurrentIndex(1 if signed else 0)
-        window.manageAccountButton.setVisible(signed)
+        window.presentation.account_menu.menu.setEnabled(signed)
         window.accountButton.set_signed_in(signed)
         window.presentation.account_menu.menu.close()
         window.presentation.account_menu.timer.stop()

@@ -66,10 +66,10 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(window.offersTable.rowCount(), 1)
             self.assertEqual(window.offerUnit.currentText(), "шт.")
 
-            window.comparisonSelector.setCurrentIndex(1)
+            window.comparisonSelector.setCurrentText("Гель для посуды")
             self.assertEqual(window.offersTable.rowCount(), 1)
             self.assertEqual(window.offerUnit.currentText(), "мл")
-            self.assertIn("Цена с Яндекс Пэй", window.offersTable.item(0, 5).text())
+            self.assertIn("Цена с Яндекс Пэй", window.offersTable.item(0, 6).text())
             window.productInput.setText("Гель")
             window.packageInput.setText("500")
             window.packagePriceInput.setText("199,99")
@@ -85,7 +85,7 @@ class WorkspaceTests(unittest.TestCase):
                 self.assertEqual(restored.offers[0].price, Decimal("199.99"))
                 self.assertEqual(restored.measurementsInput.toPlainText(), "8,5\n9,5")
                 self.assertEqual((restored.frequencyPeriod.currentText(), restored.frequencyInput.value()), ("в год", 180))
-                restored.comparisonSelector.setCurrentIndex(2)
+                restored.comparisonSelector.setCurrentText("Губки")
                 self.assertEqual((restored.offerUnit.currentText(), restored.offers[0].product), ("шт.", "Губки"))
                 self.assertEqual(restored.offersTable.rowCount(), 1)
             finally:
@@ -108,7 +108,7 @@ class WorkspaceTests(unittest.TestCase):
         )
         self.assertEqual(window.offersTable.rowCount(), 2)
         self.assertEqual(window.offersTable.item(0, 3).text(), "199,00")
-        self.assertIn("Цена с Яндекс Пэй", window.offersTable.item(0, 5).text())
+        self.assertIn("Цена с Яндекс Пэй", window.offersTable.item(0, 6).text())
         self.assertEqual(window.selected_offer_index(), 0)
         self.assertEqual(window.bestPriceValue.text(), "39,80 ₽ / 100 мл")
         self.assertEqual(window.differenceValue.text(), "0,00 ₽")
@@ -213,7 +213,7 @@ class WorkspaceTests(unittest.TestCase):
         window.apply_loaded_product("Первый магазин", ProductPage(Decimal(239), CARD_URL, "Fairy", (Decimal(900), "мл")))
         self.new_comparison(window, "Губки")
         window.apply_loaded_product("Второй магазин", ProductPage(Decimal(80), "", "Губки", (Decimal(4), "шт.")))
-        window.comparisonSelector.setCurrentIndex(1)
+        window.comparisonSelector.setCurrentText("Fairy")
         window.offersTable.selectRow(0)
 
         rename = window.manageComparisonButton.menu().actions()[0]
@@ -228,10 +228,10 @@ class WorkspaceTests(unittest.TestCase):
 
         QTimer.singleShot(0, lambda: QTest.keyClick(self.app.activeModalWidget(), Qt.Key.Key_Return))
         window.delete_comparison_action.trigger()
-        self.assertEqual(window.comparisonSelector.count(), 3)
+        self.assertEqual(window.comparisonSelector.count(), 4)
         QTimer.singleShot(0, lambda: self.app.activeModalWidget().confirmDeleteButton.click())
         window.delete_comparison_action.trigger()
-        self.assertEqual(window.comparisonSelector.count(), 2)
+        self.assertEqual(window.comparisonSelector.count(), 3)
         self.assertEqual(window.comparisonSelector.currentText(), "Губки")
         self.assertEqual((window.offerUnit.currentText(), window.offers[0].store), ("шт.", "Второй магазин"))
 
@@ -290,7 +290,7 @@ class WorkspaceTests(unittest.TestCase):
             window.addOfferButton.click()
             self.assertEqual(window.comparison.unit, unit)
             self.assertEqual(window.offersTable.item(0, 2).text(), f"2 {unit}")
-        self.assertEqual(len(window.workspace_state.comparisons), 3)
+        self.assertEqual(len(window.workspace_state.comparisons), 4)
         self.assertEqual((first.unit, len(first.offers)), ("мл", 1))
 
     def test_selected_rating_is_restored_and_updated_with_the_offer(self):
@@ -366,7 +366,7 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.packageInput.text(), "5")
         self.assertEqual(window.measurementsInput.toPlainText(), "")
 
-    def test_switching_stores_retains_samples_and_price_condition_after_restart(self):
+    def test_switching_stores_isolates_samples_and_keeps_price_condition_after_restart(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "workspace.json"
             with open_window(path) as window:
@@ -387,8 +387,9 @@ class WorkspaceTests(unittest.TestCase):
                 window.offersTable.selectRow(0)
                 window.useOfferButton.click()
                 self.assertEqual(window.packagePriceInput.text(), "219")
-                self.assertEqual(window.measurementsInput.toPlainText(), "8\n10")
-                self.assertEqual((window.testCountInput.value(), window.successCountInput.value()), (10, 8))
+                self.assertEqual(window.measurementsInput.toPlainText(), "")
+                self.assertEqual((window.testCountInput.value(), window.successCountInput.value()), (0, 0))
+                window.measurementsInput.setPlainText("9")
                 self.assertIn("Цена с Яндекс Пэй", window.usagePriceNote.text())
                 window.frequencyPeriod.setCurrentText("в месяц")
                 window.frequencyInput.setValue(20)
@@ -398,7 +399,7 @@ class WorkspaceTests(unittest.TestCase):
 
             with open_window(path) as window:
                 self.assertIn("Цена с Яндекс Пэй", window.usagePriceNote.text())
-                self.assertEqual(window.measurementsInput.toPlainText(), "8\n10")
+                self.assertEqual(window.measurementsInput.toPlainText(), "9")
                 window.packagePriceInput.setText("225")
                 self.assertEqual(window.usagePriceNote.text(), "")
 
@@ -414,14 +415,14 @@ class WorkspaceTests(unittest.TestCase):
 
             with open_window(path) as window:
                 self.assertEqual(window.measurementsInput.toPlainText(), "15")
-                window.comparisonSelector.setCurrentIndex(1)
+                window.comparisonSelector.setCurrentText("Fairy Лимон")
                 window.offersTable.selectRow(1)
                 window.useOfferButton.click()
                 self.assertEqual(window.measurementsInput.toPlainText(), "8\n10")
                 self.assertEqual((window.testCountInput.value(), window.successCountInput.value()), (10, 8))
                 self.assertEqual(window.usagePriceNote.text(), "")
 
-    def test_legacy_draft_keeps_samples_when_selecting_another_store(self):
+    def test_legacy_draft_only_restores_samples_for_unique_matching_offer(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "workspace.json"
             workspace = LocalWorkspace(path)
@@ -437,6 +438,9 @@ class WorkspaceTests(unittest.TestCase):
                 window.offersTable.selectRow(0)
                 window.useOfferButton.click()
                 self.assertEqual(window.productInput.text(), "Fairy / Лимон")
+                self.assertEqual(window.measurementsInput.toPlainText(), "")
+                window.offersTable.selectRow(1)
+                window.useOfferButton.click()
                 self.assertEqual(window.measurementsInput.toPlainText(), "8\n10")
 
     def test_product_selectors_share_the_offer_without_mixing_measurements(self):

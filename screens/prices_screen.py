@@ -9,14 +9,18 @@ from html import escape
 from pathlib import Path
 
 from PyQt6.QtCore import QSignalBlocker, Qt, QUrl
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtGui import QColor, QDesktopServices, QFont, QFontMetrics
 from PyQt6.QtWidgets import QFileDialog, QHeaderView, QInputDialog, QMenu, QMessageBox, QTableWidgetItem
 
-from core.calculations import format_number, read_number, read_package
+from core.calculations import format_number, read_number, read_package, read_quantity
 from gui.dialogs import file_error_text
 from services.price_loader import PriceLoader
 from core.product_rating import decode_customer_rating
-from core.workspace_state import DEFAULT_COMPARISON_NAME, Comparison, Offer
+from core.workspace_state import DEFAULT_NAMES, Comparison, Offer
+
+
+USAGE_TIP = "Рассчитайте расход товара на форме „Расход“, чтобы получить стоимость одного применения."
+STORE_TIP = "Дважды щёлкните, чтобы открыть страницу товара."
 
 
 def card_address(value):
@@ -33,6 +37,7 @@ def current_price_time():
 class PricesScreen:
     def setup_prices_screen(self):
         self.clear_offer_draft()
+        self.numeric_widths = {}
         self.price_sort_column = 4
         self.price_sort_order = Qt.SortOrder.AscendingOrder
         self.price_loading = False
@@ -73,15 +78,17 @@ class PricesScreen:
         header.sectionClicked.connect(lambda column: self.run_screen_action("Цены", self.sort_offers, column))
         self.offersTable.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.offersTable.verticalHeader().setMinimumSectionSize(34)
-        for column, width in enumerate((118, 108, 86, 120, 150), start=1):
-            self.offersTable.setColumnWidth(column, width)
+        self.offersTable.horizontalHeaderItem(5).setToolTip(USAGE_TIP)
         self.load_comparison_selector()
-        self.presentation.sync_comparisons()
 
     def resize_price_table(self, width):
         table = self.offersTable
+        # На стандартной ширине окна видны все заголовки. Длинные суммы не разрываем.
+        widths = [120, 100, 98, 132, 148, 136] if width >= 900 else [100, 86, 76, 110, 140, 112]
+        for column, minimum in enumerate(widths, start=1):
+            table.setColumnWidth(column, max(minimum, self.numeric_widths.get(column, 0)))
         other_columns = sum(table.columnWidth(column) for column in range(1, table.columnCount()))
-        table.setColumnWidth(0, max(148, table.viewport().width() - other_columns))
+        table.setColumnWidth(0, max(144, width - other_columns))
 
     @property
     def comparison(self):
@@ -133,14 +140,10 @@ class PricesScreen:
         comparisons = self.workspace_state.comparisons
         if self.price_loading or len(comparisons) <= 1:
             return
-        if self.offers or self.comparison.usage_samples:
-            if not self.presentation.confirm_removal(
-                "Удаление сравнения", "Удалить это сравнение, все его предложения и сохранённые замеры?",
-                self.comparison.name,
-            ):
-                return
-        if self.usage_context is not None and self.usage_context[0] is self.comparison:
-            self.usage_context = None
+        if not self.presentation.confirm_removal(
+            "Удаление списка сравнения", f"Вы действительно хотите удалить список «{self.comparison.name}»?", "",
+        ):
+            return
         del comparisons[self.workspace_state.active]
         self.workspace_state.active = min(self.workspace_state.active, len(comparisons) - 1)
         self.load_comparison_selector()
@@ -176,7 +179,7 @@ class PricesScreen:
         return len(self.workspace_state.comparisons) - 1
 
     def sort_offers(self, column):
-        if column not in (2, 3, 4):
+        if column not in (2, 3, 4, 5):
             return
         descending = column == self.price_sort_column and self.price_sort_order == Qt.SortOrder.AscendingOrder
         self.price_sort_column = column
@@ -234,6 +237,14 @@ class PricesScreen:
             return
         self.set_price_loading(False)
         amount, unit = product.package or (None, "")
+
+        try:
+            read_quantity(format(product.price, "f"))
+            if amount is not None:
+                read_quantity(format(amount, "f"), unit)
+        except ValueError as error:
+            self.show_price_error(str(error))
+            return
 
         self.offer_name = product.name
         self.offer_price_note = product.price_note
@@ -313,6 +324,11 @@ class PricesScreen:
             self.show_price_error("Предложение для обновления отсутствует.")
             return
 
+        try:
+            read_quantity(format(product.price, "f"))
+        except ValueError as error:
+            self.show_price_error(str(error))
+            return
         updated = replace(
             offer, price=product.price, price_note=product.price_note, loaded_at=current_price_time(),
             composition=product.composition or offer.composition, rating=product.rating or offer.rating,
@@ -324,14 +340,6 @@ class PricesScreen:
         self.update_offers_table()
         composition_changed = updated.composition != offer.composition
         if self.selected_offer_id == offer.offer_id:
-            if self.usage_price_note == offer.price_note:
-                try:
-                    current_price = read_number(self.packagePriceInput.text(), "")
-                except (ValueError, InvalidOperation):
-                    current_price = None
-                if current_price == offer.price:
-                    self.packagePriceInput.setText(format(updated.price, "f").replace(".", ","))
-                    self.set_usage_price_note(updated.price_note)
             current_composition = self.compositionInput.toPlainText()
             if composition_changed and (not current_composition.strip() or current_composition == self.imported_composition):
                 self.compositionInput.setPlainText(updated.composition)
@@ -354,7 +362,7 @@ class PricesScreen:
         try:
             if not store:
                 raise ValueError("Введите название магазина.")
-            amount, price = read_package(self.offerPackageInput.text(), self.offerPriceInput.text())
+            amount, price = read_package(self.offerPackageInput.text(), self.offerPriceInput.text(), self.offerUnit.currentText())
         except ValueError as error:
             QMessageBox.warning(self, "Проверьте данные", str(error))
             return
@@ -377,7 +385,7 @@ class PricesScreen:
             details = [self.bestPriceLabel.text(), ""]
             heading = self.offersTable.horizontalHeaderItem(4).text().removesuffix(", ₽").casefold()
             for row in range(self.offersTable.rowCount()):
-                _, store, package, price, normalized_price, info = (
+                _, store, package, price, normalized_price, _, info = (
                     self.offersTable.item(row, column).text() for column in range(self.offersTable.columnCount())
                 )
                 details.append(f"{store} · {package} · {price} ₽ ({normalized_price} ₽ {heading})")
@@ -413,10 +421,7 @@ class PricesScreen:
 
         self.apply_offer(self.comparison, self.offers[row])
         self.sectionList.setCurrentRow(self.sectionStack.indexOf(self.usagePage))
-        if not self.productInput.text().strip():
-            self.productInput.setFocus()
-            message = "Укажите название товара, чтобы рассчитать расход."
-        elif not self.measurementsInput.toPlainText().strip():
+        if not self.measurementsInput.toPlainText().strip():
             self.measurementsInput.setFocus()
             message = "Добавьте замеры для выбранного товара."
         else:
@@ -435,7 +440,12 @@ class PricesScreen:
             unit = self.comparison.unit
             units = {self.offerUnit.itemText(i) for i in range(self.offerUnit.count())}
             with open(path, encoding="utf-8-sig", newline="") as stream:
-                reader = csv.reader(stream, delimiter=";", strict=True)
+                # В заголовках есть запятые, поэтому определяем разделитель по первому полю.
+                first_line = stream.readline()
+                first_fields = next(csv.reader([first_line], delimiter=";"))
+                delimiter = ";" if first_fields[:1] == ["Товар"] else ","
+                stream.seek(0)
+                reader = csv.reader(stream, delimiter=delimiter, strict=True)
                 headers = next(reader, [])
                 if (len(headers) not in (5, 6, 9, 10)
                         or headers[:4] != ["Товар", "Магазин", "Упаковка", "Цена, ₽"]
@@ -453,13 +463,18 @@ class PricesScreen:
                         amount_text, row_unit = row[2].rsplit(maxsplit=1)
                         if row_unit not in units:
                             raise ValueError("Неизвестная единица измерения.")
-                        if offers and row_unit != unit:
-                            raise ValueError("Все предложения должны иметь одинаковую единицу измерения.")
+                        if headers[4] != f"За {1 if row_unit == 'шт.' else 100} {row_unit}, ₽":
+                            raise ValueError("Единица измерения не совпадает с заголовком.")
                         if not row[1].strip():
                             raise ValueError("Не указан магазин.")
-                        amount, price = read_package(amount_text, row[3])
+                        amount, price = read_package(amount_text, row[3], row_unit)
+                        if read_number(row[4], "Неверная удельная цена.") < 0:
+                            raise ValueError("Неверная удельная цена.")
                         if len(row) >= 9 and row[8]:
-                            datetime.fromisoformat(row[8])
+                            try:
+                                datetime.fromisoformat(row[8]).astimezone()
+                            except (OSError, OverflowError, ValueError) as error:
+                                raise ValueError("Неверная дата загрузки.") from error
                         rating = decode_customer_rating(json.loads(row[9])) if len(row) == 10 and row[9] else None
                         offers.append(Offer(
                             row[1].strip(), amount, price,
@@ -471,11 +486,19 @@ class PricesScreen:
                         unit = row_unit
                     except (ValueError, InvalidOperation) as error:
                         raise ValueError(f"Строка {reader.line_num}: {file_error_text(error)}") from error
+            if not offers:
+                raise ValueError("В файле нет предложений.")
             offers.sort(key=lambda offer: offer.price_per_unit)
         except (OSError, UnicodeError, ValueError, csv.Error) as error:
             QMessageBox.warning(self, "Ошибка загрузки CSV", file_error_text(error))
             return
 
+        if self.offers and not self.presentation.confirm_removal(
+            "Загрузка CSV", f"Заменить текущие предложения списка «{self.comparison.name}» данными из CSV-файла?", "",
+        ):
+            return
+        for offer in self.offers:
+            self.comparison.usage_samples.pop(offer.offer_id, None)
         self.comparison.offers = offers
         self.comparison.unit = unit
         self.clear_offer_draft()
@@ -535,6 +558,7 @@ class PricesScreen:
             return
         if not self.price_loading and offer in self.offers:
             self.offers.remove(offer)
+            self.comparison.usage_samples.pop(offer.offer_id, None)
             self.update_offers_table()
 
     def update_offer_buttons(self):
@@ -570,40 +594,74 @@ class PricesScreen:
         table = self.offersTable
         selected = table.selectionModel().selectedRows()
         selected_id = self.offer_id_at(selected[0].row()) if selected else None
-        key = {
-            2: lambda offer: offer.amount,
-            3: lambda offer: offer.price,
-            4: lambda offer: offer.price_per_unit,
-        }[self.price_sort_column]
-        ordered = sorted(self.offers, key=key, reverse=self.price_sort_order == Qt.SortOrder.DescendingOrder)
+        costs = {}
+        for offer in self.offers:
+            saved = self.comparison.usage_samples.get(offer.offer_id)
+            if saved:
+                costs[offer.offer_id] = saved.cost_per_use(offer, unit)
+        descending = self.price_sort_order == Qt.SortOrder.DescendingOrder
+        if self.price_sort_column == 5:
+            # При обоих направлениях сортировки пустые ячейки остаются внизу.
+            known = [offer for offer in self.offers if costs.get(offer.offer_id) is not None]
+            ordered = sorted(known, key=lambda offer: costs[offer.offer_id], reverse=descending)
+            ordered.extend(offer for offer in self.offers if costs.get(offer.offer_id) is None)
+        else:
+            key = {
+                2: lambda offer: offer.amount,
+                3: lambda offer: offer.price,
+                4: lambda offer: offer.price_per_unit,
+            }[self.price_sort_column]
+            ordered = sorted(self.offers, key=key, reverse=descending)
+        self.presentation.show_offer_hint()
         table.horizontalHeaderItem(4).setText(f"За {quantity}, ₽")
         table.setRowCount(0)
         table.setRowCount(len(ordered))
+        price_font = QFont(table.font())
+        price_font.setWeight(QFont.Weight.Medium)
+        price_font.setPixelSize(14)
+        meta_font = QFont(table.font())
+        meta_font.setPixelSize(11)
+        metrics = QFontMetrics(price_font)
+        self.numeric_widths = {3: 0, 4: 0}
         for row, offer in enumerate(ordered):
             amount = format(offer.amount, "f").replace(".", ",")
             price = format_number(Fraction(offer.price), 2)
             normalized_price = format_number(offer.price_per_unit * scale, 2)
             loaded_at = datetime.fromisoformat(offer.loaded_at).astimezone().strftime("%d.%m.%y %H:%M") if offer.loaded_at else ""
             card_info = "\n".join(value for value in (loaded_at, offer.price_note) if value) or "—"
-            product = offer.product or (self.comparison.name if self.comparison.name != DEFAULT_COMPARISON_NAME else "—")
-            for column, text in enumerate((product, offer.store, f"{amount} {unit}", price, normalized_price, card_info)):
+            product = offer.product or (self.comparison.name if self.comparison.name not in DEFAULT_NAMES else "—")
+            cost = costs.get(offer.offer_id)
+            cost_text = format_number(cost, 2) if cost is not None else "—"
+            cells = (product, offer.store, f"{amount} {unit}", price, normalized_price, cost_text, card_info)
+            for column, text in enumerate(cells):
                 item = QTableWidgetItem(text)
                 if column == 0:
                     item.setData(Qt.ItemDataRole.UserRole, offer.offer_id)
-                if 2 <= column <= 4:
+                if column == 1:
+                    if card_address(offer.card_url):
+                        item.setToolTip(STORE_TIP)
+                elif 2 <= column <= 5:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                    if column >= 3 and offer.price_note:
+                    if column == 5 and cost is None:
+                        item.setToolTip(USAGE_TIP)
+                    elif column >= 3 and offer.price_note:
                         item.setToolTip(f"<qt>{escape(offer.price_note)}</qt>")
                 else:
                     item.setToolTip(f"<qt>{escape(text)}</qt>")
+                if column in (3, 4, 5):
+                    item.setFont(price_font)
+                    if column in self.numeric_widths:
+                        self.numeric_widths[column] = max(self.numeric_widths[column], metrics.horizontalAdvance(text) + 20)
+                elif column == 6:
+                    item.setFont(meta_font)
                 table.setItem(row, column, item)
+        self.resize_price_table(table.viewport().width())
         if selected_id is not None:
             self.select_price_offer(selected_id)
         self.update_offer_buttons()
         self.load_offer_selectors()
         self.schedule_workspace_save()
         self.presentation.sync_comparisons()
-        self.refresh_offer_markers()
 
         if len(self.offers) < 2:
             self.bestPriceValue.setText("—")
@@ -624,7 +682,6 @@ class PricesScreen:
     def refresh_offer_markers(self):
         from gui.presentation import HINT_ROLE
         from gui.theme import COLORS
-        from PyQt6.QtGui import QColor, QFont
         best = self.offers[0].price_per_unit if len(self.offers) >= 2 else None
         offers = {o.offer_id:o for o in self.offers}
         for row in range(self.offersTable.rowCount()):
@@ -637,12 +694,4 @@ class PricesScreen:
             is_best = best is not None and offer.price_per_unit == best
             item.setData(HINT_ROLE, 'Лучшая цена' if is_best else None)
             item.setBackground(QColor(COLORS['bestBg'] if is_best else COLORS['surface']))
-            for col in (3,4):
-                font = QFont(self.offersTable.font())
-                font.setWeight(QFont.Weight.Medium)
-                font.setPixelSize(14)
-                self.offersTable.item(row,col).setFont(font)
-            meta_font=QFont(self.offersTable.font())
-            meta_font.setPixelSize(11)
-            self.offersTable.item(row,5).setFont(meta_font)
         self.offersTable.resizeRowsToContents()

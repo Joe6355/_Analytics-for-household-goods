@@ -65,6 +65,8 @@ QLineEdit, QComboBox, QSpinBox {
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 2px solid @focus; padding: 0 9px; }
 QLineEdit[error="true"], QPlainTextEdit[error="true"] { border-color: @error; }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { background: @disabled; color: @disabledText; }
+QLineEdit#productInput:read-only, QLineEdit#packageInput:read-only,
+QLineEdit#packagePriceInput:read-only, QComboBox#packageUnit:disabled { background: @surface; color: @ink; }
 QComboBox::drop-down { border: 0; width: 28px; }
 QSpinBox { padding-right: 24px; }
 QSpinBox:focus { padding-right: 23px; }
