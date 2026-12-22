@@ -92,6 +92,7 @@ class CharacteristicsScreen:
             values = (component.name, component.concentration or "—", component.role, f"{mark}\n{component.note}")
             for column, text in enumerate(values):
                 item = QTableWidgetItem(text)
+                item.setToolTip(text)
                 item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
                 if column == 3:
                     item.setData(int(Qt.ItemDataRole.UserRole)+1,(mark,component.category))

@@ -1,7 +1,7 @@
-"""Simple atomic CSV account storage, with read-only legacy compatibility.
+"""CSV account storage with legacy compatibility.
 
-No database is created or migrated. Legacy SQLite rows stay in their source;
-CSV deletion markers hide a legacy history row without rewriting that source.
+Ordinary login and history access never modify legacy SQLite. Only an explicit
+password reset, password change or account deletion modifies a legacy user.
 The existing public history import/export format is independent of these files.
 """
 import csv
@@ -25,6 +25,7 @@ from accounts.account_storage import (
     AccountStorage,
 )
 HEADERS = {'accounts': ['id', 'email', 'salt', 'password_hash'],
+ 'recovery': ['owner', 'code_hash'],
  'sessions': ['token_hash', 'owner', 'expires_at'],
  'history': ['id',
              'owner',
@@ -156,6 +157,8 @@ class FileAccountStorage:
             if not (user or legacy) or not secrets.compare_digest(actual, expected):
                 raise RequestError(401, 'Неверная почта или пароль.')
             return (200, self.session(user['id'] if user else self.legacy_owner(legacy), email))
+        if path in ('/change', '/recover', '/code', '/delete') and data is not None:
+            return self.manage_account(path, data, token)
         if path == '/logout' and data is not None:
             digest = AccountStorage.read_token(token).hex()
             self.write('sessions', [r for r in self.read('sessions') if not secrets.compare_digest(r['token_hash'], digest)])
@@ -199,6 +202,79 @@ class FileAccountStorage:
             entries.append({k: r[k] for k in ['created_at', 'product', 'action', 'details']} | {'id': int(r['id']), 'snapshot': snapshot})
         entries.sort(key=lambda r: r['created_at'], reverse=True)
         return (200, {'entries': entries[:HISTORY_LIMIT]})
+
+    def manage_account(self, path, data, token):
+        resetting = path == '/recover'
+        updating = path in ('/recover', '/change')
+        email, password = read_credentials(data, registering=updating)
+        users = self.read('accounts')
+        user = next((row for row in users if row['email'] == email), None)
+        legacy = None if user else self.legacy_user(email)
+        owner = user['id'] if user else self.legacy_owner(legacy) if legacy else None
+        codes = self.read('recovery')
+        other_codes = [row for row in codes if row['owner'] != owner]
+        if resetting:
+            code = data.get('code')
+            digest = sha256(code.strip().encode()).hexdigest() if isinstance(code, str) else ''
+            if not any(row['owner'] == owner and secrets.compare_digest(row['code_hash'], digest)
+                       for row in codes):
+                raise RequestError(403, 'Неверная почта или код восстановления.')
+        else:
+            if self.authenticate(token) != owner:
+                raise RequestError(401, 'Сеанс завершён. Войдите снова.')
+            current = data.get('current') if updating else password
+            salt = bytes.fromhex(user['salt']) if user else legacy['salt']
+            expected = bytes.fromhex(user['password_hash']) if user else legacy['password_hash']
+            if not isinstance(current, str) or not secrets.compare_digest(password_hash(current, salt), expected):
+                raise RequestError(403, 'Неверный текущий пароль.')
+            if updating and current == password:
+                raise RequestError(400, 'Новый пароль должен отличаться от текущего.')
+        if path == '/code':
+            code = secrets.token_hex(16)
+            other_codes.append({'owner': owner, 'code_hash': sha256(code.encode()).hexdigest()})
+            self.write('recovery', other_codes)
+            return 200, {'code': code}
+
+        def remove_owned(name):
+            rows = self.read(name)
+            return [row for row in rows if row['owner'] != owner]
+
+        deleting = path == '/delete'
+        sessions = remove_owned('sessions')
+        if deleting:
+            history = remove_owned('history')
+            markers = remove_owned('history_deleted')
+        else:
+            # Legacy history keys include the original salt, so retain it.
+            salt = legacy['salt'] if legacy else secrets.token_bytes(16)
+            new_hash = password_hash(password, salt)
+
+        # Invalidate credentials before changing the password, even on a failed write.
+        self.write('sessions', sessions)
+        if len(codes) != len(other_codes):
+            self.write('recovery', other_codes)
+        if legacy:
+            with closing(sqlite3.connect(self.legacy_path.resolve().as_uri() + '?mode=rw', uri=True)) as db, db:
+                db.execute('BEGIN IMMEDIATE')
+                uid = legacy['id']
+                row = db.execute('SELECT salt, password_hash FROM users WHERE id=?', (uid,)).fetchone()
+                if row != (legacy['salt'], legacy['password_hash']):
+                    raise RequestError(401, 'Аккаунт изменён. Войдите снова.')
+                db.execute('DELETE FROM sessions WHERE user_id=?', (uid,))
+                if deleting:
+                    db.execute('DELETE FROM history WHERE user_id=?', (uid,))
+                    db.execute('DELETE FROM users WHERE id=?', (uid,))
+                else:
+                    db.execute('UPDATE users SET password_hash=? WHERE id=?', (new_hash, uid))
+        elif not deleting:
+            user.update(salt=salt.hex(), password_hash=new_hash.hex())
+            self.write('accounts', users)
+        if deleting:
+            self.write('history', history)
+            self.write('history_deleted', markers)
+            if user:
+                self.write('accounts', [row for row in users if row['id'] != owner])
+        return 200, {}
 
     def save_history(self, owner, data, rows):
         product, action, snapshot = (data.get(k) for k in ['product', 'action', 'snapshot'])

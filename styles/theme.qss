@@ -106,7 +106,7 @@ QFileDialog QListView, QFileDialog QTreeView {
     selection-background-color: @selected; selection-color: @ink;
 }
 QStatusBar { background: @chrome; color: @muted; border-top: 1px solid @line; font-size: 11px; }
-QLineEdit#passwordInput QToolButton, QLineEdit#passwordConfirmInput QToolButton {
+QLineEdit#passwordInput QToolButton, QLineEdit#passwordConfirmInput QToolButton, QLineEdit#extraInput QToolButton {
     min-height: 0; padding: 0; border: none; background: transparent;
 }
 

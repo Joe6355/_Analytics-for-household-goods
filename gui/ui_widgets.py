@@ -282,8 +282,19 @@ class RemainingGraph(QLabel):
         self.setAccessibleDescription('')
         self.update()
 
+    def axis_font(self):
+        font = QFont(self.font())
+        font.setPixelSize(11)
+        return font
+
+    def axis_labels(self):
+        total = self.remaining[0] if self.remaining else Fraction(0)
+        return [format_quantity(total * i / 3) for i in range(4)]
+
     def plot_rect(self):
-        return QRectF(48, 30, max(1, self.width() - 60), max(1, self.height() - 74))
+        metrics = QFontMetrics(self.axis_font())
+        left = max(48, max(map(metrics.horizontalAdvance, self.axis_labels())) + 12)
+        return QRectF(left, 30, max(1, self.width() - left - 14), max(1, self.height() - 74))
 
     def mouseMoveEvent(self, event):
         r = self.plot_rect()
@@ -315,17 +326,15 @@ class RemainingGraph(QLabel):
 
         def xy(day):
             return (r.left() + r.width() * day / days, r.bottom() - r.height() * float(self.remaining[day] / total))
-        font = QFont(self.font())
-        font.setPixelSize(11)
-        p.setFont(font)
+        p.setFont(self.axis_font())
         p.setPen(QColor(COLORS['muted']))
         p.drawText(QRectF(0, 0, self.width(), 20), Qt.AlignmentFlag.AlignLeft, f'Остаток, {self.unit}')
-        for i in range(4):
+        for i, label in enumerate(self.axis_labels()):
             y = r.bottom() - r.height() * i / 3
             p.setPen(QColor(COLORS['line']))
             p.drawLine(round(r.left()), round(y), round(r.right()), round(y))
             p.setPen(QColor(COLORS['muted']))
-            p.drawText(QRectF(0, y - 9, 40, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, format_quantity(total * i / 3))
+            p.drawText(QRectF(2, y - 9, r.left() - 10, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, label)
         for d in range(0, days + 1, 5):
             x, _ = xy(d)
             p.drawText(QRectF(x - 14, r.bottom() + 8, 28, 18), Qt.AlignmentFlag.AlignCenter, str(d))

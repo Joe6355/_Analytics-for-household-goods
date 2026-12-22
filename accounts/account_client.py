@@ -6,7 +6,7 @@ from functools import partial
 from html import escape
 
 from PyQt6.QtCore import QCoreApplication, QDateTime, QEvent, QObject, QRunnable, QSignalBlocker, QThreadPool, Qt, pyqtSignal, pyqtSlot
-from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QMenu, QTableWidgetItem, QVBoxLayout
+from PyQt6.QtWidgets import QApplication, QHeaderView, QLabel, QMenu, QMessageBox, QTableWidgetItem, QVBoxLayout
 from PyQt6.QtGui import QKeySequence, QShortcut
 
 from accounts.account_storage import RequestError
@@ -73,6 +73,11 @@ class AccountController(QObject):
         window.historyHint.setTextFormat(Qt.TextFormat.PlainText)
         window.openLoginButton.clicked.connect(lambda: self.open_auth('login'))
         window.openRegisterButton.clicked.connect(lambda: self.open_auth('register'))
+        menu = QMenu(window.manageAccountButton)
+        for title, kind in [('Сменить пароль', 'change'), ('Код восстановления', 'code'),
+                            ('Удалить аккаунт', 'delete')]:
+            menu.addAction(title).triggered.connect(lambda _checked=False, k=kind: self.open_auth(k))
+        window.manageAccountButton.setMenu(menu)
         table = window.historyTable
         table.horizontalHeader().setStretchLastSection(False)
         table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
@@ -117,16 +122,19 @@ class AccountController(QObject):
         self.window.run_screen_action('Личный кабинет', callback, status, data, error)
 
     def open_auth(self, kind):
-        if self.token:
+        if bool(self.token) != (kind in ('change', 'code', 'delete')):
             return
         if self.auth_dialog is not None:
+            self.email = self.auth_dialog.emailInput.text().strip()
             self.auth_dialog.reject()
         self.auth_generation += 1
         dialog = AuthDialog(kind, self.window)
         self.auth_dialog = dialog
         dialog.emailInput.setText(self.email)
-        dialog.submitButton.clicked.connect(lambda: self.authenticate('/register' if kind == 'register' else '/login'))
-        dialog.switchAuthButton.clicked.connect(lambda: self.open_auth('login' if kind == 'register' else 'register'))
+        dialog.submitButton.clicked.connect(lambda: self.authenticate('/' + kind))
+        if kind == 'login':
+            dialog.forgotButton.clicked.connect(lambda: self.open_auth('recover'))
+        dialog.switchAuthButton.clicked.connect(lambda: self.open_auth('register' if kind == 'login' else 'login'))
         dialog.finished.connect(lambda _result, d=dialog: self.auth_closed(d))
         dialog.open()
 
@@ -134,9 +142,8 @@ class AccountController(QObject):
         if dialog is self.auth_dialog:
             self.auth_generation += 1
             self.auth_dialog = None
-        dialog.passwordInput.clear()
-        if dialog.kind == 'register':
-            dialog.passwordConfirmInput.clear()
+        for field in dialog.secret_fields:
+            field.clear()
         dialog.deleteLater()
 
     def authenticate(self, path):
@@ -145,14 +152,19 @@ class AccountController(QObject):
             return
         email = dialog.emailInput.text().strip()
         password = dialog.passwordInput.text()
-        for field in [dialog.emailInput, dialog.passwordInput] + ([dialog.passwordConfirmInput] if dialog.kind == 'register' else []):
+        for field in [dialog.emailInput, *dialog.secret_fields]:
             mark_error(field, False)
         if not email or not password:
             dialog.set_error('Введите почту и пароль.')
             mark_error(dialog.emailInput, not email)
             mark_error(dialog.passwordInput, not password)
             return
-        if dialog.kind == 'register' and password != dialog.passwordConfirmInput.text():
+        if dialog.extraInput and not dialog.extraInput.text():
+            dialog.set_error('Введите код восстановления.' if dialog.kind == 'recover' else 'Введите текущий пароль.')
+            mark_error(dialog.extraInput, True)
+            dialog.extraInput.setFocus()
+            return
+        if dialog.confirm_password and password != dialog.passwordConfirmInput.text():
             dialog.set_error('Пароли не совпадают.')
             mark_error(dialog.passwordConfirmInput, True)
             dialog.passwordConfirmInput.setFocus()
@@ -161,7 +173,47 @@ class AccountController(QObject):
         self.email = email
         dialog.set_busy(True)
         dialog.accountStatus.setText('Проверяю локальный аккаунт…')
-        self.send(path, partial(self.finish_authentication, generation, dialog), data={'email': email, 'password': password})
+        data = {'email': email, 'password': password}
+        if dialog.extraInput:
+            data['code' if dialog.kind == 'recover' else 'current'] = dialog.extraInput.text()
+        if dialog.kind in ('login', 'register'):
+            self.send(path, partial(self.finish_authentication, generation, dialog), data=data)
+        else:
+            self.send(path, partial(self.finish_management, generation, dialog), data=data, token=self.token)
+
+    def finish_management(self, generation, dialog, status, data, error):
+        if generation != self.auth_generation or dialog is not self.auth_dialog:
+            return
+        dialog.set_busy(False)
+        if status == 401:
+            dialog.reject()
+            self.end_expired_session()
+            return
+        if error:
+            dialog.set_error(error)
+            return
+        kind = dialog.kind
+        dialog.accept()
+        if kind == 'code':
+            box = QMessageBox(self.window)
+            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            box.setWindowTitle('Код восстановления')
+            box.setText('Сохраните одноразовый код. Повторно посмотреть его нельзя.')
+            box.setInformativeText(data['code'])
+            box.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
+                                        Qt.TextInteractionFlag.TextSelectableByKeyboard)
+            box.open()
+            return
+        self.token = None
+        self.history_request += 1
+        if kind == 'delete':
+            self.email = ''
+        self.show_session()
+        if kind == 'delete':
+            self.window.statusBar().showMessage('Аккаунт и история удалены.', 6000)
+        else:
+            self.open_auth('login')
+            self.auth_dialog.accountStatus.setText('Пароль изменён. Войдите и получите новый код восстановления.')
 
     def finish_authentication(self, generation, dialog, _status, data, error):
         token = data.get('token')
@@ -176,6 +228,8 @@ class AccountController(QObject):
             return
         self.token = token
         self.email = email
+        if dialog.kind == 'register':
+            self.window.statusBar().showMessage('Получите код восстановления в меню «Управление аккаунтом».', 12000)
         dialog.accept()
         self.show_session()
         self.refresh_history()
@@ -197,6 +251,7 @@ class AccountController(QObject):
         window = self.window
         signed = self.token is not None
         window.accountStateStack.setCurrentIndex(1 if signed else 0)
+        window.manageAccountButton.setVisible(signed)
         window.accountButton.set_signed_in(signed)
         window.presentation.account_menu.menu.close()
         window.presentation.account_menu.timer.stop()

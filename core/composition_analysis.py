@@ -6,9 +6,14 @@ from unicodedata import normalize
 QUOTES = {'"': '"', '«': '»', '“': '”'}
 SYMBOLS = str.maketrans({"˂": "<", "˃": ">"})
 NUMBER = r"\d+(?:[.,]\d+)?"
+RANGE_START = rf"{NUMBER}\s*%\s+(?:или|и)\s+(?:более|больше)"
+RANGE_END = rf"но\s+(?:менее|меньше)\s+{NUMBER}\s*%"
+RANGE_LEFT = re.compile(rf"{RANGE_START}\s*$", re.IGNORECASE)
+RANGE_RIGHT = re.compile(rf"\s*{RANGE_END}", re.IGNORECASE)
 CONCENTRATION_VALUE = (
+    rf"(?:{RANGE_START}\s*,?\s*{RANGE_END}|"
     rf"(?:[<>≤≥]|(?:не\s+)?(?:менее|более|до|от))?\s*{NUMBER}"
-    rf"(?:\s*[-–—]\s*{NUMBER})?\s*%(?:\s+и\s+(?:более|менее))?"
+    rf"(?:\s*[-–—]\s*{NUMBER})?\s*%(?:\s+(?:и|или)\s+(?:более|менее))?)"
 )
 CONCENTRATION = re.compile(rf"(?<!\w)({CONCENTRATION_VALUE})$", re.IGNORECASE)
 LEADING_CONCENTRATION = re.compile(rf"^({CONCENTRATION_VALUE})(?=\s|:)", re.IGNORECASE)
@@ -26,8 +31,10 @@ COMPONENT_PROFILES = (
      "Консервант", "Подавляет рост микроорганизмов в средстве. Для оценки нужна точная концентрация.", "functional"),
     (r"\b(?:лимонн\w*\s+кислот\w*|цитрат\w*)\b",
      "Регулятор кислотности", "Возможное раздражение зависит от кислотности готового средства.", "attention"),
-    (r"\b(?:полимер\w*|загустител\w*|соль пищев\w*|хлорид натрия)\b",
+    (r"\b(?:полимер\w*|загустител\w*|соль пищев\w*|хлорид натрия|натрия хлорид|sodium chloride|nacl)\b",
      "Регулятор вязкости", "Для оценки важны вид вещества и его доля в составе.", "functional"),
+    (r"\b(?:комплексообразовател\w*|хелатор\w*|эдта|edta)\b",
+     "Связывает ионы", "Образует комплексы с ионами металлов в воде.", "functional"),
     (r"\b(?:глицерин\w*|glycerin)\b",
      "Удерживает влагу", "Компонент рецептуры. Для оценки важна концентрация в готовом средстве.", "functional"),
     (r"\b(?:экстракт\w*|aloe)\b",
@@ -62,6 +69,8 @@ def split_top_level(text, separators):
             depth = max(0, depth - 1)
         elif depth == 0 and char in separators:
             if char == "," and 0 < index < len(text) - 1 and text[index - 1].isdigit() and text[index + 1].isdigit():
+                continue
+            if char == "," and RANGE_RIGHT.match(text, index + 1) and RANGE_LEFT.search(text, start, index):
                 continue
             yield text[start:index]
             start = index + 1

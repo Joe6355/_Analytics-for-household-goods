@@ -99,6 +99,71 @@ class FileAccountsTests(unittest.TestCase):
         self.storage.request('/logout',token=token,data={})
         with self.assertRaises(RequestError):self.entries(token)
 
+    def test_password_change_and_one_time_recovery(self):
+        request = self.storage.request
+        first = self.register()
+        original = {'email': 'one@example.test', 'password': PASSWORD}
+        second = request('/login', data=original)[1]['token']
+        request('/history', token=first, data={'action': 'Прогноз', 'product': 'Гель'})
+        changed = dict(original, password=PASSWORD + '2')
+        with self.assertRaises(RequestError):
+            request('/change', token=first, data=dict(changed, current='wrong'))
+        request('/change', token=first, data=dict(changed, current=PASSWORD))
+        for token in (first, second):
+            with self.assertRaises(RequestError):
+                self.entries(token)
+        with self.assertRaises(RequestError):
+            request('/login', data=original)
+        token = request('/login', data=changed)[1]['token']
+        old = request('/code', token=token, data=changed)[1]['code']
+        code = request('/code', token=token, data=changed)[1]['code']
+        self.assertNotIn(code, (self.root / 'recovery.csv').read_text(encoding='utf-8-sig'))
+        with self.assertRaises(RequestError):
+            request('/recover', data=dict(original, code=old))
+        request('/recover', data=dict(original, code=code))
+        with self.assertRaises(RequestError):
+            request('/recover', data=dict(changed, code=code))
+        with self.assertRaises(RequestError):
+            self.entries(token)
+        self.assertEqual(len(self.entries(request('/login', data=original)[1]['token'])), 1)
+
+    def test_delete_requires_password_and_only_removes_owner(self):
+        request = self.storage.request
+        token = self.register()
+        other = self.register('two@example.test')
+        for session in (token, other):
+            request('/history', token=session, data={'action': 'Прогноз', 'product': 'Гель'})
+        data = {'email': 'one@example.test', 'password': PASSWORD}
+        for wrong in [dict(data, password='wrong'), dict(data, email='two@example.test')]:
+            with self.assertRaises(RequestError):
+                request('/delete', data=wrong, token=token)
+        self.assertEqual(len(self.entries(token)), 1)
+        request('/code', token=token, data=data)
+        request('/delete', token=token, data=data)
+        self.assertEqual(self.storage.read('recovery'), [])
+        self.assertEqual(len(self.storage.read('history')), 1)
+        self.assertEqual(len(self.entries(other)), 1)
+        with self.assertRaises(RequestError):
+            self.entries(token)
+        with self.assertRaises(RequestError):
+            request('/login', data=data)
+        self.assertEqual(self.entries(self.register()), [])
+
+    def test_legacy_change_preserves_history_until_explicit_deletion(self):
+        legacy = AccountStorage(self.root / 'accounts.sqlite3')
+        data = {'email': 'old@example.test', 'password': PASSWORD}
+        first = legacy.request('/register', data=data)[1]['token']
+        legacy.request('/history', token=first, data={'action': 'Расход', 'product': 'Гель'})
+        request = self.storage.request
+        token = request('/login', data=data)[1]['token']
+        updated = dict(data, password=PASSWORD + '2')
+        request('/change', token=token, data=dict(updated, current=PASSWORD))
+        token = request('/login', data=updated)[1]['token']
+        self.assertEqual(len(self.entries(token)), 1)
+        request('/delete', token=token, data=updated)
+        with self.assertRaises(RequestError):
+            request('/login', data=updated)
+
 class RedesignInteractionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
@@ -251,3 +316,100 @@ class RedesignInteractionTests(unittest.TestCase):
             self.assertEqual(w.forecastTable.width(), w.forecastOfferSelector.width())
             self.assertEqual(w.forecastPageScroll.horizontalScrollBar().maximum(), 0)
         self.assertGreater(w.forecastGraphPreview.height(), 220)
+
+    def test_forecast_bounds_axis_and_partial_use(self):
+        from PyQt6.QtGui import QFontMetrics
+        w = self.window
+        w.sectionList.setCurrentRow(2)
+        w.productInput.setText('Гель')
+        w.packagePriceInput.setText('200')
+        w.frequencyPeriod.setCurrentText('в год')
+        w.frequencyInput.setValue(365)
+        w.packageInput.setText('100000,25')
+        w.measurementsInput.setPlainText('10000\n20000')
+        w.show_forecast(record=False)
+        self.assertIn('5–10 дн.', w.forecastDurationCaption.text())
+        self.assertIn('6 дн.', w.durationValue.text())
+        graph = w.forecastGraphPreview
+        metrics = QFontMetrics(graph.axis_font())
+        self.assertGreaterEqual(graph.plot_rect().left() - 10, max(map(metrics.horizontalAdvance, graph.axis_labels())))
+        w.packageInput.setText('100')
+        w.measurementsInput.setPlainText('150')
+        w.show_forecast(record=False)
+        self.assertEqual(graph.remaining, [100] + [0] * 30)
+        self.assertEqual(w.durationValue.text(), '0 дн.')
+        self.assertIn('не хватит', w.forecastDurationCaption.text())
+        w.measurementsInput.setPlainText('40')
+        w.show_forecast(record=False)
+        self.assertEqual(graph.remaining[:5], [100, 60, 20, 0, 0])
+
+    def test_concentration_range_and_long_component(self):
+        from core.composition_analysis import analyze_components
+        w = self.window
+        w.sectionList.setCurrentRow(3)
+        text = '5% или более, но менее 15% анионные ПАВ, натрия хлорид, комплексообразователь'
+        parts, _ = analyze_components(text)
+        self.assertEqual([c.name for c in parts], ['анионные ПАВ', 'натрия хлорид', 'комплексообразователь'])
+        self.assertEqual(parts[0].concentration, '5% или более, но менее 15%')
+        self.assertEqual(parts[1].category, 'functional')
+        self.assertEqual(parts[2].category, 'functional')
+        other, _ = analyze_components('ПАВ 0,5% или более, но менее 5%, вода')
+        self.assertEqual([c.name for c in other], ['ПАВ', 'вода'])
+        w.compositionInput.setPlainText(text + ', ' + 'длинноеназвание' * 10)
+        w.analyze_composition(record=False)
+        self.app.processEvents()
+        self.assertEqual(w.compositionTable.item(2, 0).toolTip(), parts[2].name)
+        self.assertGreater(w.compositionTable.rowHeight(3), 100)
+
+    def test_account_management_dialogs(self):
+        from PyQt6.QtWidgets import QMessageBox
+        w = self.window
+        w.sectionList.setCurrentRow(4)
+        account = self.account
+        account.open_auth('register')
+        d = account.auth_dialog
+        d.emailInput.setText('ui@example.test')
+        d.passwordInput.setText(PASSWORD)
+        d.passwordConfirmInput.setText(PASSWORD)
+        d.submitButton.click()
+        self.wait(lambda: account.token is not None)
+        self.assertTrue(w.manageAccountButton.isVisible())
+        change, issue, delete = w.manageAccountButton.menu().actions()
+        change.trigger()
+        d = account.auth_dialog
+        d.extraInput.setText(PASSWORD)
+        d.passwordInput.setText(PASSWORD + '2')
+        d.passwordConfirmInput.setText(PASSWORD + '2')
+        d.submitButton.click()
+        self.wait(lambda: account.token is None)
+        account.auth_dialog.passwordInput.setText(PASSWORD + '2')
+        account.auth_dialog.submitButton.click()
+        self.wait(lambda: account.token is not None)
+        issue.trigger()
+        account.auth_dialog.passwordInput.setText(PASSWORD + '2')
+        account.auth_dialog.submitButton.click()
+        self.wait(lambda: isinstance(self.app.activeModalWidget(), QMessageBox))
+        box = self.app.activeModalWidget()
+        code = box.informativeText()
+        box.accept()
+        account.sign_in_or_out()
+        account.open_auth('login')
+        account.auth_dialog.forgotButton.click()
+        d = account.auth_dialog
+        d.extraInput.setText(code)
+        d.passwordInput.setText(PASSWORD)
+        d.passwordConfirmInput.setText(PASSWORD)
+        d.submitButton.click()
+        self.wait(lambda: account.auth_dialog is not d)
+        account.auth_dialog.passwordInput.setText(PASSWORD)
+        account.auth_dialog.submitButton.click()
+        self.wait(lambda: account.token is not None)
+        delete.trigger()
+        account.auth_dialog.reject()
+        self.assertIsNotNone(account.token)
+        delete.trigger()
+        account.auth_dialog.passwordInput.setText(PASSWORD)
+        account.auth_dialog.submitButton.click()
+        self.wait(lambda: account.token is None)
+        self.assertFalse(w.manageAccountButton.isVisible())
+        self.assertEqual(account.storage.read('accounts'), [])

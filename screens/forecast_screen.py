@@ -108,8 +108,18 @@ class ForecastScreen:
         annual_uses = self.frequencyInput.value()
         if self.frequencyPeriod.currentText() == "в месяц":
             annual_uses *= 12
-        days = Fraction(365 * full_uses, annual_uses)
-        days_text = format_quantity(days) if days < 1 else format_number(days, 0)
+
+        def duration(uses):
+            days = Fraction(365 * uses, annual_uses)
+            return format_quantity(days) if days < 1 else format_number(days, 0)
+
+        days_text = duration(full_uses)
+        shortest = duration(Fraction(amount) // Fraction(max(samples)))
+        longest = duration(Fraction(amount) // Fraction(min(samples)))
+        span = shortest if shortest == longest else f"{shortest}–{longest}"
+        caption = f"По замерам — {span} дн."
+        if not full_uses:
+            caption += "\nНа одно полное применение упаковки не хватит."
 
         unit = self.packageUnit.currentText()
         rows = []
@@ -123,14 +133,15 @@ class ForecastScreen:
         self.update_forecast_product()
         self.forecastHint.hide()
         self.durationValue.show()
+        self.forecastDurationCaption.setText(caption)
         self.forecastDurationCaption.show()
         monthly_row, yearly_row = rows
-        self.durationValue.setText(f"≈ {days_text} дн.")
+        self.durationValue.setText(f"≈ {days_text} дн." if full_uses else "0 дн.")
         self.set_forecast_rows(rows)
-        self.show_remaining_graph(Fraction(amount), average, full_uses, annual_uses, unit)
+        self.show_remaining_graph(Fraction(amount), average, annual_uses, unit)
         if record:
             details = (
-                f"Упаковки хватит примерно на {days_text} дн.\n"
+                f"Срок по среднему расходу — {days_text} дн.\n{caption}\n"
                 f"За месяц — {monthly_row[0]} применений, {monthly_row[1]}, {monthly_row[2]} ₽\n"
                 f"За год — {yearly_row[0]} применений, {yearly_row[1]}, {yearly_row[2]} ₽\n\n"
                 f"Частота — {self.frequencyInput.value()} {self.frequencyPeriod.currentText()}\n"
@@ -138,9 +149,9 @@ class ForecastScreen:
             )
             self.record_calculation("Прогноз", details)
 
-    def show_remaining_graph(self, amount, average, full_uses, annual_uses, unit):
+    def show_remaining_graph(self, amount, average, annual_uses, unit):
         remaining = [
-            amount - average * min(day * annual_uses // 365, full_uses)
+            max(Fraction(0), amount - average * (day * annual_uses // 365))
             for day in range(FORECAST_GRAPH_DAYS + 1)
         ]
         text = f"Через {FORECAST_GRAPH_DAYS} дней — {format_quantity(remaining[-1])} {unit}"

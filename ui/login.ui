@@ -8,13 +8,13 @@
   <property name="minimumSize">
    <size>
     <width>380</width>
-    <height>368</height>
+    <height>400</height>
    </size>
   </property>
   <property name="maximumSize">
    <size>
     <width>380</width>
-    <height>368</height>
+    <height>400</height>
    </size>
   </property>
   <layout class="QVBoxLayout" name="dialogLayout">
@@ -161,6 +161,12 @@
        </widget>
       </item>
      </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QPushButton" name="forgotButton">
+     <property name="text"><string>Забыли пароль?</string></property>
+     <property name="role" stdset="0"><string>text</string></property>
     </widget>
    </item>
    <item>

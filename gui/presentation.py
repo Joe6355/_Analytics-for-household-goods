@@ -131,7 +131,14 @@ class WrappedTableDelegate(QStyledItemDelegate):
         rect = QFontMetrics(option.font).boundingRect(QRect(0, 0, width, 10000), Qt.TextFlag.TextWordWrap, index.data() or '')
         return QSize(width + 20, max(self.minimum, rect.height() + 16))
 
-class CompositionDelegate(WrappedTableDelegate):
+class CompositionDelegate(OfferDelegate):
+
+    @staticmethod
+    def mark_layout(base_font, mark, width):
+        font = QFont(base_font)
+        font.setPixelSize(11)
+        height = QFontMetrics(font).boundingRect(QRect(0, 0, width, 1000), Qt.TextFlag.TextWordWrap, mark).height()
+        return font, height
 
     def sizeHint(self, option, index):
         if index.column() != 3 or not index.data(HINT_ROLE):
@@ -139,7 +146,8 @@ class CompositionDelegate(WrappedTableDelegate):
         note = (index.data() or '').split('\n', 1)[-1]
         width = max(40, self.parent().columnWidth(3) - 20)
         height = QFontMetrics(option.font).boundingRect(QRect(0, 0, width, 10000), Qt.TextFlag.TextWordWrap, note).height()
-        return QSize(width + 20, height + 35)
+        _, mark_height = self.mark_layout(option.font, index.data(HINT_ROLE)[0], width)
+        return QSize(width + 20, height + mark_height + 21)
 
     def paint(self, painter, option, index):
         metadata = index.data(HINT_ROLE)
@@ -153,14 +161,13 @@ class CompositionDelegate(WrappedTableDelegate):
         opt.state &= ~QStyle.StateFlag.State_Selected
         self.parent().style().drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, self.parent())
         painter.save()
-        font = QFont(option.font)
-        font.setPixelSize(11)
+        font, mark_height = self.mark_layout(option.font, mark, option.rect.width() - 16)
         painter.setFont(font)
         painter.setPen(QColor(COLORS['best' if category == 'attention' else 'error' if category == 'label' else 'muted']))
-        painter.drawText(option.rect.adjusted(8, 6, -8, -6), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, mark)
+        painter.drawText(option.rect.adjusted(8, 6, -8, -6), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, mark)
         painter.setFont(option.font)
         painter.setPen(QColor(COLORS['ink']))
-        painter.drawText(option.rect.adjusted(8, 24, -8, -6), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, (index.data() or '').split('\n', 1)[-1])
+        painter.drawText(option.rect.adjusted(8, 10 + mark_height, -8, -6), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, (index.data() or '').split('\n', 1)[-1])
         painter.restore()
 
 class SavedValuesTable(QTableWidget):
@@ -233,7 +240,13 @@ class AuthDialog(QDialog):
     def __init__(self, kind, parent):
         super().__init__(parent)
         self.kind = kind
-        uic.loadUi(str(ROOT / 'ui' / (kind + '.ui')), self)
+        self.confirm_password = kind in ('register', 'change', 'recover')
+        template = 'register.ui' if self.confirm_password else 'login.ui'
+        uic.loadUi(str(ROOT / 'ui' / template), self)
+        self.submitButton = self.registerButton if self.confirm_password else self.signInButton
+        self.extraInput = None
+        if kind in ('change', 'recover', 'code', 'delete'):
+            self.setup_management(kind)
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setModal(True)
         self.scrim = ModalScrim(parent, self)
@@ -242,8 +255,12 @@ class AuthDialog(QDialog):
         self.closeDialogButton.setAccessibleName('Закрыть окно')
         self.closeDialogButton.clicked.connect(self.reject)
         self.password_actions = []
-        for name in ['passwordInput'] + (['passwordConfirmInput'] if kind == 'register' else []):
-            field = getattr(self, name)
+        self.secret_fields = [self.passwordInput]
+        if self.confirm_password:
+            self.secret_fields.append(self.passwordConfirmInput)
+        if self.extraInput:
+            self.secret_fields.append(self.extraInput)
+        for field in self.secret_fields:
             action = field.addAction(QIcon(str(ROOT / 'assets/icons/eye.svg')), QLineEdit.ActionPosition.TrailingPosition)
             action.setText('Показать пароль')
             action.setToolTip('Показать пароль')
@@ -252,11 +269,57 @@ class AuthDialog(QDialog):
                 icon_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
                 icon_button.setAccessibleName(action.text())
             self.password_actions.append(action)
-        self.submitButton = self.registerButton if kind == 'register' else self.signInButton
         self.submitButton.setDefault(True)
         self.accountStatus.setWordWrap(True)
-        self.accountStatus.setMinimumHeight(30)
-        self.emailInput.setFocus()
+        self.accountStatus.setMinimumHeight(max(30, self.accountStatus.minimumHeight()))
+        if self.emailInput.isReadOnly():
+            (self.extraInput or self.passwordInput).setFocus()
+        else:
+            self.emailInput.setFocus()
+
+    def setup_management(self, kind):
+        title, action, hint = {
+            'change': ('Смена пароля', 'Сменить пароль', 'От 15 до 128 символов. Все сеансы завершатся, старый код восстановления перестанет действовать.'),
+            'recover': ('Восстановление пароля', 'Сохранить пароль', 'Нужен код, заранее полученный в личном кабинете. Новый пароль — от 15 до 128 символов.'),
+            'code': ('Код восстановления', 'Получить код', 'Сохраните код отдельно. После выдачи нового кода предыдущий перестанет действовать.'),
+            'delete': ('Удаление аккаунта', 'Удалить навсегда', 'Аккаунт и его история будут удалены безвозвратно. Общий черновик и экспортированные файлы сохранятся.'),
+        }[kind]
+        self.setWindowTitle(title)
+        self.signInTitle.setText(title)
+        self.submitButton.setText(action)
+        self.accountStatus.setText(hint)
+        self.accountStatus.setMinimumHeight(54)
+        self.emailInput.setReadOnly(kind != 'recover')
+        if self.confirm_password:
+            self.setFixedHeight(498 if kind == 'recover' else 462)
+            self.passwordLabel.setText('Новый пароль')
+            self.passwordConfirmLabel.setText('Повторите новый пароль')
+            label = QLabel('Код восстановления' if kind == 'recover' else 'Текущий пароль')
+            self.extraInput = QLineEdit()
+            self.extraInput.setObjectName('extraInput')
+            self.extraInput.setEchoMode(QLineEdit.EchoMode.Password)
+            label.setBuddy(self.extraInput)
+            self.extraInput.setAccessibleName(label.text())
+            field = QWidget()
+            layout = QVBoxLayout(field)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(6)
+            layout.addWidget(label)
+            layout.addWidget(self.extraInput)
+            self.dialogLayout.insertWidget(2, field)
+            self.setTabOrder(self.emailInput, self.extraInput)
+            self.setTabOrder(self.extraInput, self.passwordInput)
+            self.authSwitch.setVisible(kind == 'recover')
+            if kind == 'recover':
+                self.alreadyRegisteredLabel.setText('Вспомнили пароль?')
+        else:
+            self.setFixedHeight(334)
+            self.passwordLabel.setText('Текущий пароль')
+            self.forgotButton.hide()
+            self.orRow.hide()
+            self.switchAuthButton.hide()
+            if kind == 'delete':
+                set_role(self.submitButton, 'danger')
 
     def toggle_password(self, field, action):
         visible = field.echoMode() == QLineEdit.EchoMode.Password
@@ -270,10 +333,16 @@ class AuthDialog(QDialog):
     def set_busy(self, busy):
         if busy:
             mark_error(self.accountStatus, False)
-        for w in [self.emailInput, self.passwordInput, self.submitButton, self.switchAuthButton] + ([self.passwordConfirmInput] if self.kind == 'register' else []):
+        if self.kind == 'login':
+            self.forgotButton.setEnabled(not busy)
+        for w in [self.emailInput, self.submitButton, self.switchAuthButton, *self.secret_fields]:
             w.setEnabled(not busy)
         for action in self.password_actions:
             action.setEnabled(not busy)
+
+    def reject(self):
+        if self.kind in ('login', 'register') or self.submitButton.isEnabled():
+            super().reject()
 
     def set_error(self, message):
         self.accountStatus.setText(message)
@@ -450,7 +519,7 @@ class Presentation(QObject):
             w.resize_price_table(w.offersTable.viewport().width())
         table = w.compositionTable
         width = table.viewport().width()
-        for col, fraction, minimum in [(0, 0.23, 120), (1, 0.11, 72), (2, 0.23, 120)]:
+        for col, fraction, minimum in [(0, 0.29, 132), (1, 0.16, 92), (2, 0.21, 108)]:
             table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
             table.setColumnWidth(col, max(minimum, round(width * fraction)))
         table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
