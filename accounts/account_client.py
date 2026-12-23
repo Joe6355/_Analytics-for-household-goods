@@ -12,8 +12,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QKeySequence, QShortcut
 
-from accounts.account_storage import RequestError
-from accounts.account_files import FileAccountStorage
+from accounts.account_storage import AccountStorage, RequestError
 from gui.presentation import AuthDialog
 from gui.theme import mark_error, set_role
 
@@ -46,8 +45,8 @@ class AccountJob(QRunnable):
         except RequestError as failure:
             status, data, error = failure.status, {}, str(failure)
         except (OSError, sqlite3.Error):
-            LOGGER.exception("Не удалось открыть локальные файлы аккаунта")
-            status, data, error = 503, {}, "Локальные файлы недоступны. Проверьте доступ к папке data."
+            LOGGER.exception("Ошибка базы данных личного кабинета")
+            status, data, error = 503, {}, "Локальная база недоступна. Проверьте доступ к папке data."
         except Exception:
             LOGGER.exception("Не удалось выполнить действие в личном кабинете")
             status, data, error = 500, {}, "Не удалось прочитать данные личного кабинета."
@@ -60,7 +59,7 @@ class AccountController(QObject):
     def __init__(self, window, database_path):
         super().__init__(window)
         self.window = window
-        self.storage = FileAccountStorage(database_path)
+        self.storage = AccountStorage(database_path)
         self.jobs = QThreadPool(self)
         self.jobs.setMaxThreadCount(1)
         self.result_ready.connect(self.finish_request)
@@ -267,7 +266,7 @@ class AccountController(QObject):
         self.send('/logout', self.finish_logout, data={}, token=token)
 
     def finish_logout(self, _status, _data, error):
-        self.window.statusBar().showMessage('Сеанс закрыт в приложении. Не удалось обновить файл сеансов.' if error else 'Вы вышли из аккаунта.', 6000)
+        self.window.statusBar().showMessage('Сеанс закрыт в приложении. Не удалось обновить базу данных.' if error else 'Вы вышли из аккаунта.', 6000)
 
     def show_session(self):
         window = self.window

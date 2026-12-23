@@ -8,6 +8,8 @@ from hashlib import pbkdf2_hmac, sha256
 from pathlib import Path
 from time import time
 
+from accounts.account_files import import_account_files
+
 
 DEFAULT_DATABASE = Path(__file__).resolve().parents[1] / "data" / "accounts.sqlite3"
 PASSWORD_ROUNDS = 600_000
@@ -28,7 +30,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS history (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id),
     created_at TEXT NOT NULL,
     product TEXT NOT NULL,
@@ -37,6 +39,10 @@ CREATE TABLE IF NOT EXISTS history (
     snapshot TEXT
 );
 CREATE INDEX IF NOT EXISTS history_by_user ON history(user_id, id);
+CREATE TABLE IF NOT EXISTS recovery (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code_hash BLOB NOT NULL
+);
 """
 
 
@@ -94,16 +100,24 @@ class AccountStorage:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(open_database(self.path)) as database:
             database.execute("PRAGMA journal_mode = WAL")
-            database.executescript(SCHEMA)
             with database:
-                database.execute("BEGIN IMMEDIATE")
+                database.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
                 if "snapshot" not in {row["name"] for row in database.execute("PRAGMA table_info(history)")}:
                     database.execute("ALTER TABLE history ADD COLUMN snapshot TEXT")
+                if database.execute("PRAGMA user_version").fetchone()[0] == 0:
+                    if self.path.name == DEFAULT_DATABASE.name:
+                        try:
+                            import_account_files(database, self.path.parent)
+                        except (ValueError, sqlite3.IntegrityError, OverflowError) as error:
+                            raise RequestError(503, "Не удалось перенести аккаунты. Проверьте CSV в папке data.") from error
+                    database.execute("PRAGMA user_version = 1")
         self.initialized = True
 
     def request(self, path, *, data=None, token=None):
         self.initialize()
         with closing(open_database(self.path)) as database, database:
+            # Keep credential checks and the corresponding changes in one transaction.
+            database.execute("BEGIN" if path == "/history" and data is None else "BEGIN IMMEDIATE")
             return self.route(database, path, data, token)
 
     def route(self, database, path, data, token):
@@ -113,8 +127,19 @@ class AccountStorage:
             return 201, self.register(database, data)
         if data is not None and path == "/login":
             return 200, self.login(database, data)
+        if data is not None and path in ("/change", "/recover", "/code", "/delete"):
+            return 200, self.manage_account(database, path, data, token)
         if data is not None and path == "/logout":
             database.execute("DELETE FROM sessions WHERE token_hash = ?", (self.read_token(token),))
+            return 200, {}
+        if path == "/history/delete":
+            user_id = self.authenticate(database, token)
+            entry_id = (data or {}).get("entry_id")
+            if type(entry_id) is not int or not -(2**63) <= entry_id < 2**63:
+                raise RequestError(400, "Неизвестная запись истории.")
+            result = database.execute("DELETE FROM history WHERE user_id = ? AND id = ?", (user_id, entry_id))
+            if not result.rowcount:
+                raise RequestError(404, "Запись не найдена в истории текущего аккаунта.")
             return 200, {}
         if path == "/history":
             user_id = self.authenticate(database, token)
@@ -123,12 +148,17 @@ class AccountStorage:
                 return 201, {}
             rows = database.execute(
                 "SELECT id, created_at, product, action, details, snapshot FROM history "
-                "WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                "WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
                 (user_id, HISTORY_LIMIT),
             )
-            return 200, {
-                "entries": [{**row, "snapshot": json.loads(row["snapshot"]) if row["snapshot"] else None} for row in rows],
-            }
+            entries = []
+            for row in rows:
+                try:
+                    snapshot = json.loads(row["snapshot"]) if row["snapshot"] else None
+                except (ValueError, TypeError):
+                    snapshot = None
+                entries.append({**row, "snapshot": snapshot})
+            return 200, {"entries": entries}
         raise RequestError(404, "Действие личного кабинета недоступно.")
 
     def register(self, database, data):
@@ -152,6 +182,54 @@ class AccountStorage:
         if user is None or not secrets.compare_digest(actual_hash, user["password_hash"]):
             raise RequestError(401, "Неверная почта или пароль.")
         return create_session(database, user["id"], email)
+
+    def manage_account(self, database, path, data, token):
+        email, password = read_credentials(data, registering=path in ("/change", "/recover"))
+        user = database.execute(
+            "SELECT id, salt, password_hash FROM users WHERE email = ?", (email,)
+        ).fetchone()
+        if path == "/recover":
+            code = data.get("code")
+            stored = database.execute(
+                "SELECT code_hash FROM recovery WHERE user_id = ?", (user["id"],)
+            ).fetchone() if user else None
+            if not stored or not isinstance(code, str) or not secrets.compare_digest(
+                sha256(code.strip().encode()).digest(), stored["code_hash"]
+            ):
+                raise RequestError(403, "Неверная почта или код восстановления.")
+        else:
+            if not user or self.authenticate(database, token) != user["id"]:
+                raise RequestError(401, "Сеанс завершён. Войдите снова.")
+            current = data.get("current") if path == "/change" else password
+            if not isinstance(current, str) or not secrets.compare_digest(
+                password_hash(current, user["salt"]), user["password_hash"]
+            ):
+                raise RequestError(403, "Неверный текущий пароль.")
+            if path == "/change" and current == password:
+                raise RequestError(400, "Новый пароль должен отличаться от текущего.")
+
+        user_id = user["id"]
+        if path == "/code":
+            code = secrets.token_hex(16)
+            database.execute(
+                "INSERT INTO recovery (user_id, code_hash) VALUES (?, ?) "
+                "ON CONFLICT(user_id) DO UPDATE SET code_hash = excluded.code_hash",
+                (user_id, sha256(code.encode()).digest()),
+            )
+            return {"code": code}
+
+        database.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        database.execute("DELETE FROM recovery WHERE user_id = ?", (user_id,))
+        if path == "/delete":
+            database.execute("DELETE FROM history WHERE user_id = ?", (user_id,))
+            database.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        else:
+            salt = secrets.token_bytes(16)
+            database.execute(
+                "UPDATE users SET salt = ?, password_hash = ? WHERE id = ?",
+                (salt, password_hash(password, salt), user_id),
+            )
+        return {}
 
     @staticmethod
     def read_token(token):
@@ -183,7 +261,7 @@ class AccountStorage:
                 not isinstance(snapshot, dict) or any(type(value) not in (str, int) for value in snapshot.values())):
             raise RequestError(400, "Проверьте параметры сохранённого расчёта.")
         parameters = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")) if snapshot is not None else None
-        created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
         database.execute(
             "INSERT INTO history (user_id, created_at, product, action, details, snapshot) VALUES (?, ?, ?, ?, ?, ?)",
             (user_id, created_at, product.strip(), action.strip(), details, parameters),

@@ -1,27 +1,29 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+import csv
 import hashlib
+import sqlite3
+from contextlib import closing
 import unittest
 from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import monotonic
+from time import monotonic, time
 from unittest.mock import patch
 
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QDialog, QLineEdit
-from accounts.account_files import FileAccountStorage
-from accounts.account_storage import AccountStorage, RequestError
+from accounts.account_storage import AccountStorage, RequestError, password_hash
 from main import HouseholdGoodsWindow
 
 PASSWORD='Пароль для проверки CSV 2026'
 
-class FileAccountsTests(unittest.TestCase):
+class SQLiteAccountsTests(unittest.TestCase):
     def setUp(self):
         self.tmp=TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
-        self.storage=FileAccountStorage(self.root/'accounts.sqlite3')
+        self.storage=AccountStorage(self.root/'accounts.sqlite3')
 
     def register(self,email='one@example.test'):
         return self.storage.request('/register',data={'email':email,'password':PASSWORD})[1]['token']
@@ -29,56 +31,139 @@ class FileAccountsTests(unittest.TestCase):
     def entries(self,token):
         return self.storage.request('/history',token=token)[1]['entries']
 
-    def test_csv_registration_login_and_arbitrary_snapshot_roundtrip(self):
+    def test_sqlite_registration_login_and_arbitrary_snapshot_roundtrip(self):
         token=self.register()
         snapshot={'empty':'','quoted':'";\t\nТекст','frequency':60,'archive-key':7}
         details='Многострочный; "результат"\n9 мл < 10 мл'
         self.storage.request('/history',token=token,data={'product':'Гель','action':'Расчёт расхода','details':details,'snapshot':snapshot})
-        reopened=FileAccountStorage(self.root/'accounts.sqlite3')
+        reopened=AccountStorage(self.root/'accounts.sqlite3')
         token2=reopened.request('/login',data={'email':'ONE@example.test','password':PASSWORD})[1]['token']
         entry=reopened.request('/history',token=token2)[1]['entries'][0]
         self.assertEqual(entry['details'],details);self.assertEqual(entry['snapshot'],snapshot)
-        self.assertFalse((self.root/'accounts.sqlite3').exists())
+        self.assertTrue(self.storage.path.is_file())
+        self.assertFalse(list(self.root.glob('*.csv')))
         self.assertFalse(list(self.root.glob('*.json')))
-        self.assertNotIn(PASSWORD,(self.root/'accounts.csv').read_text(encoding='utf-8-sig'))
-        self.assertNotIn(token,(self.root/'sessions.csv').read_text(encoding='utf-8-sig'))
+        with closing(sqlite3.connect(self.storage.path)) as db:
+            digest, = db.execute('SELECT password_hash FROM users').fetchone()
+            self.assertEqual(len(digest), 32)
+            self.assertNotEqual(digest, PASSWORD.encode())
+            tokens = db.execute('SELECT token_hash FROM sessions').fetchall()
+            self.assertIn((hashlib.sha256(token.encode()).digest(),), tokens)
 
     def test_deletion_is_owned_durable_and_leaves_other_records(self):
         first=self.register();second=self.register('two@example.test')
         for token,title in [(first,'Один'),(first,'Два'),(second,'Чужой')]:
             self.storage.request('/history',token=token,data={'product':title,'action':'Прогноз','details':'9 мл'})
         victim=self.entries(first)[0]['id'];foreign=self.entries(second)[0]['id']
-        before=(self.root/'history.csv').read_bytes()
+        before=(self.entries(first), self.entries(second))
         with self.assertRaises(RequestError):self.storage.request('/history/delete',token=first,data={'entry_id':foreign})
-        self.assertEqual((self.root/'history.csv').read_bytes(),before)
+        self.assertEqual((self.entries(first), self.entries(second)),before)
         self.storage.request('/history/delete',token=first,data={'entry_id':victim})
-        reopened=FileAccountStorage(self.root/'accounts.sqlite3')
+        reopened=AccountStorage(self.root/'accounts.sqlite3')
         self.assertEqual(len(reopened.request('/history',token=first)[1]['entries']),1)
         self.assertEqual(len(self.entries(second)),1)
         self.assertNotIn(victim,[r['id'] for r in self.entries(first)])
         with self.assertRaises(RequestError):self.storage.request('/history/delete',token=first,data={'entry_id':victim})
 
-    def test_legacy_read_compatibility_and_file_based_deletion_do_not_rewrite_database(self):
-        legacy=AccountStorage(self.root/'accounts.sqlite3')
-        token=legacy.request('/register',data={'email':'old@example.test','password':PASSWORD})[1]['token']
-        legacy.request('/history',token=token,data={'product':'Архив','action':'Оценка эффективности','details':'80 %','snapshot':{'tests':10,'successes':8}})
-        path=self.root/'accounts.sqlite3';before=hashlib.sha256(path.read_bytes()).hexdigest()
-        token2=self.storage.request('/login',data={'email':'old@example.test','password':PASSWORD})[1]['token']
-        entry=self.entries(token2)[0]
-        self.assertEqual(entry['snapshot'],{'tests':10,'successes':8})
-        self.storage.request('/history/delete',token=token2,data={'entry_id':entry['id']})
-        self.assertEqual(self.entries(token2),[])
-        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(),before)
-        self.assertEqual(len(legacy.request('/history',token=token)[1]['entries']),1)
-        self.assertTrue((self.root/'history_deleted.csv').exists())
-        self.assertEqual(self.storage.read('accounts'),[])
+    def test_upgrade_combines_old_database_and_csv_without_restoring_deleted_entries(self):
+        old = AccountStorage(self.storage.path)
+        data = {'email': 'old@example.test', 'password': PASSWORD}
+        token = old.request('/register', data=data)[1]['token']
+        for product in ('Архив', 'Удалено'):
+            old.request('/history', token=token, data={
+                'product': product, 'action': 'Оценка эффективности', 'snapshot': {'tests': 10}
+            })
+        with closing(sqlite3.connect(old.path)) as db, db:
+            db.execute('PRAGMA user_version=0')
+            uid, salt = db.execute('SELECT id, salt FROM users').fetchone()
+            owner = f'legacy:{uid}:{salt.hex()}'
+            victim, = db.execute('SELECT max(id) FROM history').fetchone()
+        with (self.root/'history_deleted.csv').open('w', newline='') as stream:
+            csv.writer(stream, delimiter=';').writerows([['owner','entry_id'], [owner, victim]])
+        with (self.root/'history.csv').open('w', encoding='utf-8-sig', newline='') as stream:
+            csv.writer(stream, delimiter=';').writerows([
+                ['id','owner','created_at','product','action','details','snapshot_present','parameters'],
+                [-1, owner, '2025-01-02', 'Гель', 'Расход', '9 мл', 1, 'частота\tint\t60\r\n'],
+                [-2, f'legacy:{uid}:bad', '2025-01-03', 'Чужая', 'Расход', '', 0, ''],
+            ])
+        entries = self.entries(token)
+        self.assertEqual({e['product']: e['snapshot'] for e in entries},
+                         {'Архив': {'tests': 10}, 'Гель': {'частота': 60}})
+        for entry in entries:
+            self.storage.request('/history/delete', token=token, data={'entry_id': entry['id']})
+        self.assertEqual(AccountStorage(old.path).request('/history', token=token)[1]['entries'], [])
+
+    def test_csv_user_session_and_recovery_migrate_only_once(self):
+        data = {'email': 'csv@example.test', 'password': PASSWORD}
+        owner = 'csv:' + '1' * 32
+        token, code, salt = 'a' * 43, 'b' * 32, os.urandom(16)
+        files = {
+            'accounts': [['id', 'email', 'salt', 'password_hash'],
+                         [owner, data['email'], salt.hex(), password_hash(PASSWORD, salt).hex()]],
+            'sessions': [['token_hash', 'owner', 'expires_at'],
+                         [hashlib.sha256(token.encode()).hexdigest(), owner, int(time()) + 600]],
+            'recovery': [['owner', 'code_hash'], [owner, hashlib.sha256(code.encode()).hexdigest()]],
+            'history': [['id','owner','created_at','product','action','details','snapshot_present','parameters'],
+                        [-5, owner, '2026-01-01', 'Гель', 'Прогноз', '9 мл;\n10 мл', 1,
+                         'product\tstr\t"Текст;\t""\n"\r\nempty\tstr\t\r\nfrequency\tint\t60\r\n']],
+        }
+        for name, rows in files.items():
+            with (self.root / (name + '.csv')).open('w', encoding='utf-8-sig', newline='') as stream:
+                csv.writer(stream, delimiter=';').writerows(rows)
+        original = {p: p.read_bytes() for p in self.root.glob('*.csv')}
+        entry, = self.entries(token)
+        self.assertEqual(entry['details'], '9 мл;\n10 мл')
+        self.assertEqual(entry['snapshot'], {'product': 'Текст;\t"\n', 'empty': '', 'frequency': 60})
+        self.storage.request('/login', data=data)
+        updated = dict(data, password=PASSWORD + '2')
+        self.storage.request('/recover', data=dict(updated, code=code))
+        reopened = AccountStorage(self.storage.path)
+        with self.assertRaises(RequestError):
+            reopened.request('/recover', data=dict(data, code=code))
+        with self.assertRaises(RequestError):
+            self.entries(token)
+        new_token = reopened.request('/login', data=updated)[1]['token']
+        self.assertEqual(self.entries(new_token), [entry])
+        reopened.request('/delete', data=updated, token=new_token)
+        with self.assertRaises(RequestError):
+            AccountStorage(self.storage.path).request('/login', data=data)
+        self.assertEqual({p: p.read_bytes() for p in original}, original)
+
+    def test_failed_csv_upgrade_rolls_back_and_can_be_retried(self):
+        old = AccountStorage(self.storage.path)
+        old.initialize()
+        with closing(sqlite3.connect(old.path)) as db, db:
+            db.execute('PRAGMA user_version=0')
+            db.execute('ALTER TABLE history DROP COLUMN snapshot')
+        (self.root / 'accounts.csv').write_text(
+            'id;email;salt;password_hash\ncsv:1;test@example.test;' + 'aa'*16 + ';' + 'bb'*32 + '\n'
+        )
+        history = self.root / 'history.csv'
+        history.write_text('broken\n')
+        with self.assertRaises(RequestError) as failure:
+            self.storage.initialize()
+        self.assertEqual(failure.exception.status, 503)
+        with closing(sqlite3.connect(old.path)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0], 0)
+        history.write_text('id;owner;created_at;product;action;details;snapshot_present;parameters\n')
+        self.storage.initialize()
+        with closing(sqlite3.connect(old.path)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT count(*) FROM users').fetchone()[0], 1)
+            self.assertIn('snapshot', [r[1] for r in db.execute('PRAGMA table_info(history)')])
 
     def test_failed_write_does_not_remove_record(self):
         token=self.register()
         self.storage.request('/history',token=token,data={'product':'Гель','action':'Прогноз'})
         victim=self.entries(token)[0]['id']
-        with patch.object(self.storage,'write',side_effect=OSError('Нет доступа')):
-            with self.assertRaises(OSError):self.storage.request('/history/delete',token=token,data={'entry_id':victim})
+        with closing(sqlite3.connect(self.storage.path)) as db, db:
+            db.execute("CREATE TRIGGER stop_delete BEFORE DELETE ON history "
+                       "BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.storage.request('/history/delete', token=token, data={'entry_id': victim})
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.storage.request('/delete', token=token, data={'email': 'one@example.test', 'password': PASSWORD})
         self.assertEqual(self.entries(token)[0]['id'],victim)
 
     def test_replaced_legacy_file_cannot_reuse_another_accounts_local_id(self):
@@ -117,7 +202,9 @@ class FileAccountsTests(unittest.TestCase):
         token = request('/login', data=changed)[1]['token']
         old = request('/code', token=token, data=changed)[1]['code']
         code = request('/code', token=token, data=changed)[1]['code']
-        self.assertNotIn(code, (self.root / 'recovery.csv').read_text(encoding='utf-8-sig'))
+        with closing(sqlite3.connect(self.storage.path)) as db:
+            digest, = db.execute('SELECT code_hash FROM recovery').fetchone()
+            self.assertEqual(digest, hashlib.sha256(code.encode()).digest())
         with self.assertRaises(RequestError):
             request('/recover', data=dict(original, code=old))
         request('/recover', data=dict(original, code=code))
@@ -140,8 +227,10 @@ class FileAccountsTests(unittest.TestCase):
         self.assertEqual(len(self.entries(token)), 1)
         request('/code', token=token, data=data)
         request('/delete', token=token, data=data)
-        self.assertEqual(self.storage.read('recovery'), [])
-        self.assertEqual(len(self.storage.read('history')), 1)
+        with closing(sqlite3.connect(self.storage.path)) as db:
+            self.assertEqual(db.execute('SELECT * FROM recovery').fetchall(), [])
+            self.assertEqual(db.execute('SELECT count(*) FROM history').fetchone()[0], 1)
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
         self.assertEqual(len(self.entries(other)), 1)
         with self.assertRaises(RequestError):
             self.entries(token)
@@ -300,7 +389,7 @@ class RedesignInteractionTests(unittest.TestCase):
         self.assertEqual(self.window.historySearchInput.text(),'совпадение')
         self.assertIsNone(self.account.selected_record())
         self.assertFalse(self.window.openHistoryButton.isEnabled())
-        reopened=FileAccountStorage(Path(self.tmp.name)/'accounts.sqlite3')
+        reopened=AccountStorage(Path(self.tmp.name)/'accounts.sqlite3')
         self.assertNotIn(victim.entry_id,[r['id'] for r in reopened.request('/history',token=token)[1]['entries']])
 
     def test_long_store_expands_price_row(self):
@@ -427,4 +516,5 @@ class RedesignInteractionTests(unittest.TestCase):
         self.wait(lambda: account.token is None)
         self.assertFalse(w.accountButton.isEnabled())
         self.assertFalse(w.presentation.account_menu.menu.isEnabled())
-        self.assertEqual(account.storage.read('accounts'), [])
+        with closing(sqlite3.connect(account.storage.path)) as db:
+            self.assertEqual(db.execute('SELECT * FROM users').fetchall(), [])
